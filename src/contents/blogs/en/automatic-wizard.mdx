@@ -1,0 +1,213 @@
+---
+title: 【Technical Solution】Fully Automatic Page Wizard System Implementation Solution
+description: A fully automatic page wizard system component (based on Vue3 element-plus).
+date: 05-08-2025
+authors:
+  - avatar: "/public/logo/logo-t-128.png"
+    handle: yongzhangf
+    username: ZHANG Yong
+    handleUrl: https://github.com/yongzhangf
+cover: "/public/blogs/automatic-wizard/cover.png"
+---
+
+## 1. Solution Overview
+This solution implements a fully automated page wizard system. Key features include:
+- Routing: Navigation guards based on Vue Router automatically trigger wizards
+- Centralized Configuration: Wizard content for all pages is centrally managed in TourContent.ts
+- Versioning: Wizard steps support version filtering, displaying only content from applicable versions
+- State Persistence: Uses localStorage to record user completion status
+- Responsive Design: Automatically adapts to different page layouts and elements
+
+##### ***Core Components***
+|Files | Functionality |
+|-------------------|------------------------------|
+|App.vue | Application entry point, integrating routing and wizard components |
+|SystemTour.vue | Wizard presentation component, responsible for rendering the wizard steps |
+|ViewManagement.ts | Pinia storage, managing wizard state and logic |
+|TourContent.ts | Wizard content configuration, organizing steps by page |
+
+## 2. Processing Flow
+### 2.1 Overall Flowchart
+
+```mermaid
+graph TD
+    A[User visits page] --> B[Route navigation]
+    B --> C[afterEach hook triggers]
+    C --> D[Update current view name]
+    D --> E[Check wizard completion status]
+    E --> |Incomplete| F[Load wizard configuration]
+    F --> G[Filter applicable versions]
+    G --> H[Delay wizard display]
+    H --> I[User completes wizard]
+    I --> J[Mark wizard completed]
+    J --> K[Save state to localStorage]
+    E --> |Completed| L[Skip wizard display]
+```
+
+### 2.2 Detailed Steps
+1. Route Navigation
+- User visits a new page
+- Vue Router triggers the afterEach hook
+2. View Update
+- Call viewManagementStore.setCurrentView() in App.vue
+- Update the current view name
+3. Status Check
+- Check if the wizard for this view is complete
+- Compare the completed version with the current app version
+4. Wizard Loading
+- Load the wizard configuration for the current view from TourContent.ts
+- Filter out steps that match the current version
+- Update the wizard steps in the state store
+5. Wizard Displaying
+- SystemTour.vue detects the step update
+- Delay 1.5 seconds to ensure DOM rendering is complete
+- Display the wizard steps that match the conditions
+6. Wizard Completing
+- User completes all steps
+- Call viewManagementStore.setTourCompleted()
+- Save the completion status to localStorage
+
+## 3. Configuration Method
+### 3.1 Tour Content Configuration (TourContent.ts)
+```typescript: TourContent.ts
+// Welcome page wizard configuration
+tourSteps['welcome'] = [
+  {
+    title: 'Welcome',
+    description: 'Welcome to the system...',
+    version: '1.0.0'
+  },
+  {
+    title: 'Create Student Information',
+    description: 'Click the button to create a student...',
+    target: '#add-student',
+    version: '1.0.0'
+  }
+]
+
+// Performance Analysis Page Wizard Configuration
+tourSteps['performance_chart'] = [
+  {
+    title: 'Display Content Switch',
+    description: 'Click the button to switch the chart/data view...',
+    target: '#swith-modal',
+    version: '1.0.0'
+  }
+]
+```
+
+### 3.2 Configuration Parameter Description
+
+|Parameter |Type |Required |Description |Example |
+|------------|-------|-----|--------------|----------------------|
+|title |string |Yes |Step Title |"Welcome" |
+|description |string |Yes |Step Detailed Description |"This is the first step in the system boot process" |
+|target |string |No |Target Element Selector |"#add-student" |
+|placement |string |no |Guide position |"right", "bottom" |
+|version |string |no |Minimum applicable version |"1.0.0" |
+
+### 3.3 Versioning Rules
+- If version is not set: Always show this step
+- If version is set:
+- If current version ≥ step version: Show
+- If current version < step version: Hide
+- Version format: Major.Minor.Revision (e.g., 1.2.3)
+- Comparison logic:
+
+```typescript
+// Version comparison function
+const compareVersions = (v1: string, v2: string): boolean => {
+  const parts1 = v1.split('.').map(Number)
+  const parts2 = v2.split('.').map(Number)
+
+  for (let i = 0; i < Math.max(parts1.length, parts2.length); i++) {
+    const num1 = parts1[i] || 0
+    const num2 = parts2[i] || 0
+    if (num1 !== num2) return num1 >= num2
+  }
+  return true
+}
+```
+
+### 3.4 State Storage Configuration (ViewManagement.ts)
+```typescript:ViewManagement.ts
+// Initialize state
+initState() {
+  const completedInfoStr = localStorage.getItem('CompletedTour')
+  this.completed = completedInfoStr ? JSON.parse(completedInfoStr) : {}
+}
+
+// Set the current view
+setCurrentView(name: string) {
+  // Check if completed
+  const completedVersion = this.completed[name]
+  const isCompleted = completedVersion &&
+  compareVersions(completedVersion, this.appVersion)
+
+  // Load and filter steps
+  if (!isCompleted) {
+    const viewSteps = tourSteps[name] || [] 
+    this.viewTourSteps = viewSteps.filter(step => 
+      !step.version || compareVersions(step.version, this.appVersion) 
+    ) 
+  } 
+
+  this.currentView = name
+}
+
+//Mark wizard completed
+setTourCompleted() { 
+  this.completed[this.currentView] = this.appVersion 
+  localStorage.setItem('CompletedTour', JSON.stringify(this.completed)) 
+  this.viewTourSteps = []
+}
+```
+
+### 3.5 Wizard component integration (App.vue)
+```javascript:App.vue
+<script setup>
+import { useRouter } from 'vue-router'
+import { viewManagement } from '@renderer/stores/ViewManagement'
+
+const router = useRouter()
+const viewManagementStore = viewManagement()
+
+router.afterEach((to) => {
+  if (to.name) {
+    nextTick(() => {
+      viewManagementStore.setCurrentView(to.name.toString())
+    })
+  }
+})
+</script>
+
+<template>
+  <RouterView />
+  <SystemTour />
+</template>
+
+```
+
+### 3.6 Customizing the Tour Style (SystemTour.vue)
+```css:SystemTour.vue
+/* Gradient Background */
+.el-tour__content {
+  background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  backdrop-filter: blur(5px);
+}
+
+/* Title Style */
+.el-tour__title {
+  color: #2c3e50;
+  font-weight: 600;
+  font-size: 18px;
+}
+
+/* Indicator active state */
+.el-tour__indicator--active {
+  background: linear-gradient(to right, #4facfe 0%, #00f2fe 100%);
+  width: 16px;
+  border-radius: 4px;
+}
+```

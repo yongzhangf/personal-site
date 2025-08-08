@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @config "../../tailwind.config.ts";
+@import "./markdown.css";
 
 :root {
   font-variant-ligatures: none;
@@ -72,6 +73,10 @@
   body {
     @apply bg-background text-foreground;
   }
+}
+
+.chinese-fixed-font {
+  font-family: 'Noto Sans SC', sans-serif !important;
 }
 
 .prose {

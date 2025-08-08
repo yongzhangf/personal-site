@@ -1,0 +1,254 @@
+---
+title: 【Technical Solution】Offline-first desktop application cloud data synchronization
+description: (SQLite Supabased) desktop application (Electron) cloud-side data synchronization architecture design.
+date: 05-08-2025
+authors:
+  - avatar: "/public/logo/logo-t-128.png"
+    handle: yongzhangf
+    username: ZHANG Yong
+    handleUrl: https://github.com/yongzhangf
+cover: "/public/blogs/data-synchronize/cover.png"
+---
+
+## 1. Overview
+
+Offline-first desktop applications work together with always-on web applications, synchronizing data through Supabase.
+
+### Desktop Application (Electron + Vue3 + SQLite)
+
+- Support for offline data management
+- Local SQLite database storage
+- User authentication (Supabase Auth)
+- Manually trigger data synchronization
+
+### Web Application (Directly connect to Supabase)
+
+- Real-time data access
+- Instant synchronization across multiple terminals
+- Permission control based on Supabase Row-Level Security (RLS)
+
+### Core Data Synchronization
+
+- Bidirectional data merge (Merge)
+- Conflict detection and resolution
+- Incremental synchronization optimization
+
+---
+
+## 2. Notes
+
+- **Supabase Service Limitations**
+  - Use the free version to avoid deep binding
+  - Use only Auth and Table storage features
+  - Do not use advanced features such as stored procedures and functions
+
+- **Data Model Consistency**
+  - All terminals must maintain the same data model version
+  - The synchronization protocol must be forward-compatible
+
+- **Security Constraints**
+  - The desktop must securely store the Supabase key
+  - Row-Level Security (RLS) must cover all tables.
+
+- **Offline Scenario**
+  - The desktop must handle temporary data storage in the event of synchronization failures.
+  - Conflict resolution strategies must consider the complexity of offline editing.
+
+---
+
+## 3. Architecture Diagram
+
+### System Architecture Diagram
+
+```mermaid
+graph LR
+    subgraph Desktop [Desktop Application]
+    A[Electron] --> B[SQLite]
+    A --> C[Synchronization Module]
+    end
+
+    subgraph Web [Web Application]
+    D[Browser] --> E[Supabase SDK]
+    end
+
+    subgraph Cloud [Cloud Service]
+    F[Supabase Auth]
+    G[Supabase DB]
+    end
+
+    A --> |Login/Register | F
+    C --> |Data Synchronization | G
+    E --> G
+```
+
+### Synchronization Flowchart
+
+```mermaid
+sequenceDiagram
+    participant ER as Electron (Rendering Side)
+    participant EM as Electron (Main Process)
+    participant LD as local SQLite
+    participant SD as Supabase
+
+    ER->EM: User-triggered synchronization
+    EM->LD: Retrieve local data
+    EM->SD: Retrieve cloud data
+
+    EM->EM: Extract differential data
+    EM->LD: Update local data
+    EM->LD: Update cloud data
+
+    EM->ER: Update synchronization status
+    EM->ER: Display synchronization results
+```
+
+---
+
+## 4. UUID Migration Plan
+
+### 4.1 Database Migration
+
+**SQLite Changes:**
+
+```sql
+-- Original Structure
+CREATE TABLE PF_SUBJECT (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+...
+);
+
+-- After UUID Migration
+CREATE TABLE PF_SUBJECT (
+  id TEXT PRIMARY KEY, -- Store UUID)
+...
+);
+```
+
+**Supabase Changes:**
+
+```sql
+CREATE TABLE "PF_SUBJECT" (
+  "id" UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+...
+);
+```
+
+### 4.2 Application Layer Transformation
+
+#### 1. ID Generation Strategy
+
+```typescript
+// uuid library solution (adopted)
+// Generates RFC4122-compliant UUIDv4 using an open-source library
+import { v4 as uuidv4 } from 'uuid';
+const id = uuidv4(); // Example: '9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d'
+```
+
+```typescript
+// Web Crypto API solution (fallback)
+// Modern browsers and Electron Built-in standardized implementation
+// Generate UUIDv4 using the crypto API
+const generateUUID = () => {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+    const r = Math.random() * 16 | 0;
+    const v = c === 'x' ? r : (r & 0x3 | 0x8);
+    return v.toString(16);
+  });
+};
+```
+
+#### 2. Data operation adaptation
+
+```typescript
+// Original code
+const recordId = 123; // number type
+
+// Modified
+const recordId = 'd3b07384-d113-4ec6-8d67-61e5a678d6e3'; // string type
+```
+
+### 4.3 Synchronization Protocol Adjustment
+
+```json
+{
+  "device_id": "DESKTOP-001",
+  "user_id": "auth0|12345",
+  "sync_token": "20231005T083000",
+  "changes": {
+    "PF_SUBJECT": {
+      "upsert": [
+        {
+          "id": "uuid1",
+          "name": "数学",
+          "_operation": "create",
+          "_timestamp": 1696491000
+        }
+      ],
+      "delete": ["uuid2"]
+    }
+  }
+}
+```
+
+---
+
+## 5. Key Design Decisions
+
+### 5.1 UUID Advantages Analysis
+
+| Advantages | Description |
+| ------------ | ------------------------ |
+| Globally unique | Completely resolves multiple user ID conflicts |
+| Offline generation | Desktop can create records independently |
+| Simplified synchronization | No ID mapping logic required |
+| Migration-friendly | Avoids the complexity of composite primary keys |
+
+### 5.2 Conflict Resolution Strategy
+
+#### 1. Timestamp priority
+
+#### 2. Business-specific rules
+
+- **Data**: None
+
+### 5.3 Performance Optimization
+
+1. **Batch Processing**
+  - Synchronize up to 100 records at a time
+  - Use bulk insert operations
+
+2. **Incremental Synchronization**
+
+  ```sql
+  -- Desktop Query
+  SELECT * FROM PF_SUBJECT
+  WHERE updated_at > last_sync_time;
+  ```
+
+3. **Index Optimization**
+
+  ```sql
+  CREATE INDEX idx_subject_updated ON PF_SUBJECT(updated_at);
+  ```
+
+---
+
+## 6. Risks and Responses
+
+| Risk Points | Countermeasures |
+| ---------------- | ------------------ |
+| Degraded Synchronization Performance | Adding a Local Caching Layer |
+| Increased UUID Storage Space | Using Compression Algorithms |
+| Failed Old Data Migration | Dual-Track Parallel Transition Period |
+| Client Compatibility Issues | Version Rollback Mechanism |
+
+---
+
+## 7. Future Expansion
+
+```mermaid
+graph LR
+    D[Desktop] --> |Offline Storage + Data Synchronization | S[Supabase]
+    W[Web] --> |Direct Connection|S
+    M[Mobile] --> |Offline Storage + Data Synchronization|S
+```

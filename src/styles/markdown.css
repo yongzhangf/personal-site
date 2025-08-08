@@ -1,0 +1,23 @@
+.mermaid #arrowhead path {
+    fill: #68ddd6 !important;
+    stroke: #80aef1 !important;
+}
+
+.mermaid text {
+  fill: #bbbdc7 !important;
+}
+
+.mermaid line,
+.mermaid path {
+  stroke: #bbbdc7 !important;
+}
+
+.mermaid1 .cluster rect {
+  fill: #333333 !important;
+  stroke: transparent !important;
+}
+
+
+.mermaid1 .cluster span {
+  color: #bceef1 !important;
+}

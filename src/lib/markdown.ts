@@ -19,6 +19,8 @@ import { Stepper, StepperItem } from "@/components/markdown/stepper";
 import Image from "@/components/markdown/image";
 import Link from "@/components/markdown/link";
 import Outlet from "@/components/markdown/outlet";
+import mdxMermaid from 'mdx-mermaid'
+import { Mermaid } from "@/components/markdown/mermaid";
 
 // add custom components
 const components = {
@@ -33,6 +35,7 @@ const components = {
   img: Image,
   a: Link,
   Outlet,
+  mermaid: Mermaid
 };
 
 // can be used for other pages like blogs, Guides etc
@@ -50,7 +53,10 @@ async function parseMdx<Frontmatter>(rawMdx: string) {
           rehypeAutolinkHeadings,
           postProcess,
         ],
-        remarkPlugins: [remarkGfm],
+        remarkPlugins: [
+          [remarkGfm],
+          [mdxMermaid]
+        ],
       },
     },
     components,

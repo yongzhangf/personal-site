@@ -1,0 +1,213 @@
+---
+title: 【技術ソリューション】全自動ページウィザードシステム実装ソリューション
+description: 完全に自動化されたページ ウィザード システム コンポーネント (Vue3 element-plus に基づく)。
+date: 05-08-2025
+authors:
+  - avatar: "/public/logo/logo-t-128.png"
+    handle: yongzhangf
+    username: ZHANG Yong
+    handleUrl: https://github.com/yongzhangf
+cover: "/public/blogs/automatic-wizard/cover.png"
+---
+
+## 1. ソリューションの概要
+このソリューションは、完全に自動化されたページウィザードシステムを実装します。主な機能は以下のとおりです。
+- ルーティング：Vue Router に基づくナビゲーションガードがウィザードを自動的に起動します。
+- 一元化された構成：すべてのページのウィザードコンテンツは TourContent.ts で一元管理されます。
+- バージョン管理：ウィザードステップはバージョンフィルタリングをサポートし、該当するバージョンのコンテンツのみを表示します。
+- 状態の永続化：localStorage を使用してユーザーの完了ステータスを記録します。
+- レスポンシブデザイン：さまざまなページレイアウトと要素に自動的に適応します。
+
+##### ***コアコンポーネント***
+|ファイル | 機能 |
+|-------------------|------------------------------|
+|App.vue | アプリケーションのエントリポイント。ルーティングとウィザードコンポーネントを統合します。
+|SystemTour.vue | ウィザードステップのレンダリングを担当するウィザードプレゼンテーションコンポーネント。
+|ViewManagement.ts | Pinia ストレージ。ウィザードの状態とロジックを管理します。
+|TourContent.ts | ウィザードコンテンツの構成。ページごとにステップを整理します。
+
+## 2. 処理フロー
+### 2.1 全体フローチャート
+
+```mermaid
+graph TD
+    A[ユーザーがページを訪問] --> B[ルートナビゲーション]
+    B --> C[afterEachフックがトリガー]
+    C --> D[現在のビュー名を更新]
+    D --> E[ウィザードの完了ステータスを確認]
+    E --> |未完了| F[ウィザード設定をロード]
+    F --> G[適用可能なバージョンをフィルタリング]
+    G --> H[ウィザードの表示を遅延]
+    H --> I[ユーザーがウィザードを完了]
+    I --> J[ウィザードを完了としてマーク]
+    J --> K[状態をlocalStorageに保存]
+    E --> |完了| L[ウィザードの表示をスキップ]
+```
+
+### 2.2 詳細な手順
+1. ルートナビゲーション
+- ユーザーが新しいページにアクセスする
+- Vue Router が afterEach フックをトリガーする
+2. ビューの更新
+- App.vue で viewManagementStore.setCurrentView() を呼び出す
+- 現在のビュー名を更新する
+3. ステータスの確認
+- このビューのウィザードが完了しているかどうかを確認する
+- 完了したバージョンと現在のアプリのバージョンを比較する
+4. ウィザードの読み込み
+- TourContent.ts から現在のビューのウィザード設定を読み込む
+- 現在のバージョンに一致するステップを除外する
+- 状態ストア内のウィザードステップを更新する
+5. ウィザードの表示
+- SystemTour.vue がステップの更新を検出する
+- DOM レンダリングが完了したことを確認するために 1.5 秒遅延する
+- 条件に一致するウィザードステップを表示する
+6. ウィザードの完了
+- ユーザーがすべてのステップを完了する
+- viewManagementStore.setTourCompleted() を呼び出す
+- 完了ステータスを localStorage に保存する
+
+## 3. 設定方法
+### 3.1 ツアーコンテンツの設定 (TourContent.ts)
+```typescript: TourContent.ts
+// ウェルカムページウィザードの設定
+tourSteps['welcome'] = [
+  {
+    title: 'Welcome',
+    description: 'システムへようこそ...',
+    version: '1.0.0'
+  },
+  {
+    title: '生徒情報の作成',
+    description: '生徒を作成するにはボタンをクリックしてください...',
+    target: '#add-student',
+    version: '1.0.0'
+  }
+]
+
+// パフォーマンス分析ページウィザードの設定
+tourSteps['performance_chart'] = [
+  {
+    title: '表示コンテンツの切り替え',
+    description: 'チャート/データビューを切り替えるにはボタンをクリックしてください...',
+    target: '#swith-modal',
+    version: '1.0.0'
+  }
+]
+```
+
+### 3.2 設定パラメータ説明
+
+|パラメータ |タイプ |必須 |説明 |例 |
+|-----------|------|-----|--------------|----------------------|
+|title |文字列 |はい |ステップタイトル |"ようこそ" |
+|description |文字列 |はい |ステップの詳細な説明 |"これはシステム起動プロセスの最初のステップです" |
+|target |文字列 |いいえ |ターゲット要素セレクター |"#add-student" |
+|placement |文字列 |いいえ |ガイドの位置 |"right", "bottom" |
+|version |文字列 |いいえ |適用可能な最小バージョン |"1.0.0" |
+
+### 3.3 バージョン管理ルール
+- バージョンが設定されていない場合: このステップを常に表示
+- バージョンが設定されている場合:
+- 現在のバージョン ≥ ステップバージョンの場合: 表示
+- 現在のバージョン < ステップバージョンの場合: 非表示
+- バージョンの形式: Major.Minor.Revision (例: 1.2.3)
+- 比較ロジック:
+
+```Typescript
+// バージョン比較関数
+const compareVersions = (v1: string, v2: string): boolean => {
+  const parts1 = v1.split('.').map(Number)
+  const parts2 = v2.split('.').map(Number)
+
+  for (let i = 0; i < Math.max(parts1.length, parts2.length); i++) {
+    const num1 = parts1[i] || 0
+    const num2 = parts2[i] || 0
+    if (num1 !== num2) return num1 >= num2
+  }
+  return true
+}
+```
+
+### 3.4 状態ストレージ構成 (ViewManagement.ts)
+```typescript:ViewManagement.ts
+// 状態を初期化
+initState() {
+  const completedInfoStr = localStorage.getItem('CompletedTour')
+  this.completed = completedInfoStr ? JSON.parse(completedInfoStr) : {}
+}
+
+// 現在のビューを設定
+setCurrentView(name: string) {
+  // 完了かどうかを確認
+  const completedVersion = this.completed[name]
+  const isCompleted = completedVersion &&
+  compareVersions(completedVersion, this.appVersion)
+
+  // ステップを読み込んでフィルタリング
+  if (!isCompleted) {
+    const viewSteps = tourSteps[name] || []
+    this.viewTourSteps = viewSteps.filter(step =>
+      !step.version || compareVersions(step.version, this.appVersion)
+    )
+  }
+
+  this.currentView = name
+}
+
+//ウィザードを完了としてマーク
+setTourCompleted() {
+  this.completed[this.currentView] = this.appVersion
+  localStorage.setItem('CompletedTour', JSON.stringify(this.completed))
+  this.viewTourSteps = []
+}
+```
+
+### 3.5 ウィザードコンポーネントの統合 (App.vue)
+```javascript:App.vue
+<script setup>
+import { useRouter } from 'vue-router'
+import { viewManagement } from '@renderer/stores/ViewManagement'
+
+const router = useRouter()
+const viewManagementStore = viewManagement()
+
+router.afterEach((to) => {
+  if (to.name) {
+    nextTick(() => {
+      viewManagementStore.setCurrentView(to.name.toString())
+    })
+  }
+})
+</script>
+
+<template>
+  <RouterView />
+  <SystemTour />
+</template>
+
+```
+
+### 3.6 ツアースタイルのカスタマイズ (SystemTour.vue)
+```css:SystemTour.vue
+/* グラデーション背景 */
+.el-tour__content {
+  background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  backdrop-filter: blur(5px);
+}
+
+/* タイトルスタイル */
+.el-tour__title {
+  color: #2c3e50;
+  font-weight: 600;
+  font-size: 18px;
+}
+
+/* インジケーターのアクティブ状態 */
+.el-tour__indicator--active {
+  background: linear-gradient(to right, #4facfe 0%, #00f2fe 100%);
+  width: 16px;
+  border-radius: 4px;
+}
+```

@@ -1,0 +1,254 @@
+---
+title: 技術ソリューション】オフラインファーストのデスクトップアプリケーションとクラウドデータの同期
+description: (SQLite Supa ベース) デスクトップ アプリケーション (Electron) クラウド側データ同期アーキテクチャ設計。
+date: 05-08-2025
+authors:
+  - avatar: "/public/logo/logo-t-128.png"
+    handle: yongzhangf
+    username: ZHANG Yong
+    handleUrl: https://github.com/yongzhangf
+cover: "/public/blogs/data-synchronize/cover.png"
+---
+
+## 1. 概要
+
+オフラインファーストのデスクトップアプリケーションは、常時接続の Web アプリケーションと連携し、Supabase を介してデータを同期します。
+
+### デスクトップアプリケーション (Electron + Vue3 + SQLite)
+
+- オフラインデータ管理のサポート
+- ローカル SQLite データベースストレージ
+- ユーザー認証 (Supabase Auth)
+- 手動でデータ同期を開始
+
+### Web アプリケーション (Supabase に直接接続)
+
+- リアルタイムデータアクセス
+- 複数の端末間での即時同期
+- Supabase の行レベルセキュリティ (RLS) に基づく権限制御
+
+### コアデータ同期
+
+- 双方向データマージ (Merge)
+- 競合検出と解決
+- 増分同期の最適化
+
+---
+
+## 2. 注意事項
+
+- **Supabase サービスの制限事項**
+  - ディープバインディングを避けるため、無料版を使用してください
+  - Auth とテーブルストレージ機能のみを使用してください
+  - ストアドプロシージャやストアド関数などの高度な機能は使用しないでください
+
+- **データモデルの一貫性**
+  - すべての端末で同じデータモデルバージョンを維持する必要があります
+  - 同期プロトコルは前方互換性が必要です
+
+- **セキュリティ制約**
+  - デスクトップはSupabase キーを安全に保存します。
+  - 行レベルセキュリティ (RLS) はすべてのテーブルをカバーする必要があります。
+
+- **オフラインシナリオ**
+  - 同期失敗時にデスクトップが一時的なデータストレージを処理する必要があります。
+  - 競合解決戦略では、オフライン編集の複雑さを考慮する必要があります。
+
+- ---
+
+## 3. アーキテクチャ図
+
+### システムアーキテクチャ図
+
+```mermaid
+graph LR
+    subgraph Desktop [デスクトップアプリケーション]
+    A[Electron] --> B[SQLite]
+    A --> C[同期モジュール]
+    end
+
+    subgraph Web [Web アプリケーション]
+    D[ブラウザ] --> E[Supabase SDK]
+    end
+
+    subgraph Cloud [クラウドサービス]
+    F[Supabase 認証]
+    G[Supabase DB]
+    end
+
+    A --> |ログイン/登録 | F
+    C --> |データ同期 | G
+    E --> G
+```
+
+### 同期フローチャート
+
+```mermaid
+sequenceDiagram
+    participant ER as Electron (レンダリング側)
+    participant EM as Electron (メインプロセス)
+    participant LD as SQLite
+    participant SD as Supabase
+
+    ER->EM: ユーザートリガーによる同期
+    EM->LD: ローカルデータの取得
+    EM->SD: クラウドデータの取得
+
+    EM->EM: 差分データの抽出
+    EM->LD: ローカルデータの更新
+    EM->LD: クラウドデータの更新
+
+    EM->ER: 同期ステータスの更新
+    EM->ER: 同期結果の表示
+    ```
+
+---
+
+## 4. UUID 移行計画
+
+### 4.1 データベース移行
+
+**SQLite の変更点:**
+
+```sql
+-- 元の構造
+CREATE TABLE PF_SUBJECT (
+  id INTEGER主キー自動増分、
+  ...
+);
+
+-- UUID 移行後
+CREATE TABLE PF_SUBJECT (
+  id TEXT PRIMARY KEY、 -- UUID を格納)
+  ...
+);
+```
+
+**Supabase の変更:**
+
+```sql
+CREATE TABLE "PF_SUBJECT" (
+  "id" UUID PRIMARY KEY DEFAULT gen_random_uuid()、
+  ...
+);
+```
+
+### 4.2 アプリケーション層変換
+
+#### 1. ID 生成戦略
+
+```Typescript
+// uuid ライブラリソリューション (採用)
+// オープンソースライブラリを使用して RFC4122 準拠の UUIDv4 を生成します
+import { v4 as uuidv4 } from 'uuid';
+const id = uuidv4(); // 例: '9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d'
+```
+
+```typescript
+// Web Crypto API ソリューション (フォールバック)
+// 最新ブラウザと Electron 組み込みの標準実装
+// Crypto API を使用して UUIDv4 を生成
+const generateUUID = () => {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+    const r = Math.random() * 16 | 0;
+    const v = c === 'x' ? r : (r & 0x3 | 0x8);
+    return v.toString(16);
+  });
+};
+```
+
+#### 2. データ操作の適応
+
+```Typescript
+// 元のコード
+const recordId = 123; // 数値型
+
+// 変更後
+const recordId = 'd3b07384-d113-4ec6-8d67-61e5a678d6e3'; // 文字列型
+```
+
+### 4.3 同期プロトコルの調整
+
+```json
+{
+  "device_id": "DESKTOP-001",
+  "user_id": "auth0|12345",
+  "sync_token": "20231005T083000",
+  "changes": {
+    "PF_SUBJECT": {
+      "upsert": [
+        {
+          "id": "uuid1",
+          "name": "数学",
+          "_operation": "create",
+          "_timestamp": 1696491000
+        }
+      ],
+      "delete": ["uuid2"]
+    }
+  }
+}
+```
+
+---
+
+## 5. 主要な設計上の決定事項
+
+### 5.1 UUID の利点の分析
+
+| 利点 | 説明 |
+| ------------ | ------------------------ |
+| グローバルに一意 | 複数のユーザーIDの競合を完全に解決 |
+| オフライン生成 | デスクトップで独立してレコードを作成可能 |
+| 同期の簡素化 | IDマッピングロジックは不要 |
+| 移行が容易 | 複合主キーの複雑さを回避 |
+
+### 5.2 競合解決戦略
+
+#### 1. タイムスタンプの優先順位
+
+#### 2. ビジネス固有のルール
+
+- **データ**: なし
+
+### 5.3 パフォーマンスの最適化
+
+1. **バッチ処理**
+  - 一度に最大100件のレコードを同期
+  - 一括挿入操作を使用
+
+2. **増分同期**
+
+  ```sql
+  -- デスクトップクエリ
+  SELECT * FROM PF_SUBJECT
+  WHERE updated_at > last_sync_time;
+  ```
+
+3. **インデックスの最適化**
+
+  ```sql
+  CREATE INDEX idx_subject_updated ON PF_SUBJECT(updated_at);
+  ```
+
+---
+
+## 6. リスクと対応
+
+| リスクポイント | 対策 |
+| ---------------- | ------------------ |
+| 同期パフォーマンスの低下 | ローカルキャッシュ層の追加 |
+| UUIDストレージ容量の増加 | 圧縮アルゴリズムの使用 |
+| 古いデータの移行の失敗 | デュアルトラックの並列移行期間 |
+| クライアント互換性の問題 | バージョンロールバックメカニズム |
+
+---
+
+## 7. 将来の拡張
+
+```mermaid
+graph LR
+    D[Desktop] --> | オフラインストレージ + データ同期 | S[Supabase]
+    W[Web] --> |直接接続|S
+    M[モバイル] --> |オフラインストレージ + データ同期|S
+```

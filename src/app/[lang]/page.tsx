@@ -4,7 +4,7 @@ import ShinyText from "@/components/animations/text/shiny-text";
 import LocalizedLink from "@/components/localized-link";
 import { buttonVariants } from "@/components/ui/button";
 import { getDictionary, LangProps } from "@/lib/dictionaries";
-import { page_routes } from "@/lib/routes-config";
+// import { page_routes } from "@/lib/routes-config";
 
 export default async function Home({ params }: LangProps) {
   const { lang } = await params;
@@ -36,8 +36,12 @@ export default async function Home({ params }: LangProps) {
       />
       <ShinyText text={dict.home.sub_header} disabled={false} speed={3} className='mb-8 sm:text-lg max-w-[1200px] text-muted-foreground custom-class' />
       <div className="flex flex-row items-center gap-5">
-        <LocalizedLink
+        {/* <LocalizedLink
           href={`/docs${page_routes[0].href}`}
+          className={buttonVariants({ className: "px-6", size: "lg" })}
+        > */}
+        <LocalizedLink
+          href={"/apps/l-assistant"}
           className={buttonVariants({ className: "px-6", size: "lg" })}
         >
           {dict.home.get_started}

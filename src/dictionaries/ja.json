@@ -5,8 +5,8 @@
     },
     "home": {
         "main_header": "私のサイトへようこそ！",
-        "sub_header": "コンテンツはまだ構築中です。ご了承ください。",
-        "get_started": "始める",
+        "sub_header": "人も助けず、我は雪を踏みて山の絶頂を目指す",
+        "get_started": "Plum Blossoms",
         "read_blog": "ブログを読む"
     },
     "footer": {
@@ -19,7 +19,7 @@
         "links": {
             "documentation": "ドキュメント",
             "blog": "ブログ",
-            "application": "アプリケーション",
+            "l-assistant": "Plum Blossoms",
             "community": "コミュニティ"
         },
         "search": {
@@ -50,11 +50,50 @@
         "installation": "インストール"
     },
     "blog": {
-        "title": "この製品の最新ブログ",
-        "sub_title": "最新のブログやニュースをチームから直接お届けします。",
+        "title": "自分のブログ",
+        "sub_title": "ここでは、創作プロセス中に遭遇した問題とその解決方法を記録します。",
         "published_on": "公開日",
         "back_to_blog": "ブログへ戻る",
         "posted_by": "投稿者"
+    },
+    "apps": {
+        "lassistant": {
+            "product_slogan_p1": "効率的な",
+            "product_slogan_p2": "学習と生産性",
+            "product_slogan_p3": "ツール",
+            "product_comment": "K12 教育アシストアプリ",
+            "product_download": "ダウンロード",
+            "features_mark": "機能",
+            "features_title_p1": "これらの素晴らしい機能",
+            "features_title_p2": "ご覧ください",
+            "features_comment": "このアプリには、テストスコアの記録と視覚化、学習ツールなどの機能が統合されています。",
+            "features_tab1_title": "オフラインファーストのアプリ",
+            "features_tab1_desc": "オフラインでの使用とクラウドデータストレージにより、デバイスの変更による制約から解放されます。",
+            "features_tab2_title": "スコアデータの視覚化",
+            "features_tab2_desc": "テストスコアを記録し、チャートで視覚化することで、スコアの傾向を直感的に分析できます。",
+            "features_tab3_title": "AI音声読み上げ",
+            "features_tab3_desc": "時事問題を捉え、様々な音声スタイルでAIによる読み上げを提供することで、リスニングとリーディングスキルを向上させます。",
+            "features_tab4_title": "モダンなUI",
+            "features_tab4_desc": "[Element Plus]をベースに構築されており、シンプルで直感的なユーザーインターフェースを提供します。",
+            "footer_about_title": "概要",
+            "footer_about_m1": "製品マニュアル",
+            "footer_about_m1_desc": "製品マニュアル",
+            "footer_resources_title": "リソース",
+            "footer_resources_m1": "Windows",
+            "footer_resources_m1_desc": "Windows用ダウンロード",
+            "footer_resources_m2": "Android（計画中）",
+            "footer_resources_m2_desc": "Android用ダウンロード",
+            "footer_resources_m3": "iOS（計画中）",
+            "footer_resources_m3_desc": "iOS用ダウンロード",
+            "footer_resources_m4": "WeChat（計画中）",
+            "footer_resources_m4_desc": "WeChatミニプログラム",
+            "footer_terms_title": "規約",
+            "footer_terms_m1": "利用規約",
+            "footer_terms_m1_desc": "利用規約",
+            "footer_social_title": "ソーシャル",
+            "footer_social_m1": "Github",
+            "footer_social_m1_desc": "私のGitHubリポジトリを見る"
+        }
     },
     "openlink": {
         "email_verification": {

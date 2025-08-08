@@ -5,8 +5,8 @@
     },
     "home": {
         "main_header": "Welcome to my site!",
-        "sub_header": "The content is still under construction, please understand",
-        "get_started": "Get Stared",
+        "sub_header": "No hand lifts my ambition; I ascend the icy heights myself.",
+        "get_started": "Plum Blossoms",
         "read_blog": "Read Blog"
     },
     "footer": {
@@ -19,7 +19,7 @@
         "links": {
             "documentation": "Documentation",
             "blog": "Blog",
-            "application": "Application",
+            "l-assistant": "Plum Blossoms",
             "community": "Community"
         },
         "search": {
@@ -50,11 +50,50 @@
         "installation": "Installation"
     },
     "blog": {
-        "title": "The latest blogs of this product",
-        "sub_title": "All the latest blogs and news, straight from the team.",
+        "title": "My blogs",
+        "sub_title": "Record the problems I encountered during the creative process and the ideas for solving them.",
         "published_on": "Published on",
         "back_to_blog": "Back to blog",
         "posted_by": "Posted by"
+    },
+    "apps": {
+        "lassistant": {
+            "product_slogan_p1": "Effective",
+            "product_slogan_p2": "learning and productivity",
+            "product_slogan_p3": "tools",
+            "product_comment": "K12 learning assistant application",
+            "product_download": "Download",
+            "features_mark": "Features",
+            "features_title_p1": "Explore our",
+            "features_title_p2": "exceptional features",
+            "features_comment": "The app integrates features such as test score recording and visualization, as well as learning tools.",
+            "features_tab1_title": "Offline-first desktop app.",
+            "features_tab1_desc": "Offline use and cloud data storage, freeing you from the constraints of changing devices.",
+            "features_tab2_title": "Visualization of score data.",
+            "features_tab2_desc": "Record test scores and visualize them in charts for intuitive analysis of score trends.",
+            "features_tab3_title": "AI voice reading.",
+            "features_tab3_desc": "Captures current events and provides AI reading in a variety of voice styles to improve listening and reading skills.",
+            "features_tab4_title": "Modern UI.",
+            "features_tab4_desc": "Built on [Element Plus], providing a simple and intuitive user interface.",
+            "footer_about_title": "About",
+            "footer_about_m1": "Manual",
+            "footer_about_m1_desc": "Product Manual",
+            "footer_resources_title": "Resources",
+            "footer_resources_m1": "Windows",
+            "footer_resources_m1_desc": "Download on Windows",
+            "footer_resources_m2": "Android (Planning)",
+            "footer_resources_m2_desc": "Download on Android",
+            "footer_resources_m3": "iOS (Planning)",
+            "footer_resources_m3_desc": "Download on iOS",
+            "footer_resources_m4": "WeChat (Planning)",
+            "footer_resources_m4_desc": "WeChat mini apps",
+            "footer_terms_title": "Terms",
+            "footer_terms_m1": "Terms & Conditions",
+            "footer_terms_m1_desc": "Terms and Conditions",
+            "footer_social_title": "Social",
+            "footer_social_m1": "Github",
+            "footer_social_m1_desc": "View my GitHub repository"
+        }
     },
     "openlink": {
         "email_verification": {

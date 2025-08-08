@@ -5,8 +5,8 @@
     },
     "home": {
         "main_header": "欢迎来到我的个人站点！",
-        "sub_header": "目前内容还在建设中，敬请谅解",
-        "get_started": "开始",
+        "sub_header": "无人扶我青云志 我自踏雪至山巅",
+        "get_started": "Plum Blossoms",
         "read_blog": "阅读博客"
     },
     "footer": {
@@ -19,7 +19,7 @@
         "links": {
             "documentation": "文档",
             "blog": "博客",
-            "application": "应用",
+            "l-assistant": "Plum Blossoms",
             "community": "交流"
         },
         "search": {
@@ -50,11 +50,50 @@
         "installation": "安装"
     },
     "blog": {
-        "title": "本产品的最新博客",
-        "sub_title": "所有最新博客和新闻，直接来自团队。",
+        "title": "我的博客",
+        "sub_title": "记录我的创作过程中遇到的问题及解题思路",
         "published_on": "发布于",
         "back_to_blog": "返回博客",
         "posted_by": "发布者"
+    },
+    "apps": {
+        "lassistant": {
+            "product_slogan_p1": "高效的",
+            "product_slogan_p2": "学习和生产力",
+            "product_slogan_p3": "工具",
+            "product_comment": "K12 教育辅助应用程序",
+            "product_download": "下载",
+            "features_mark": "功能",
+            "features_title_p1": "探索我们的",
+            "features_title_p2": "卓越功能",
+            "features_comment": "应用集成了考试成绩的记录与可视化、辅助学习工具等功能",
+            "features_tab1_title": "离线优先的桌面应用",
+            "features_tab1_desc": "离线使用，并且提供云数据存储的功能，摆脱变更设备的束缚。",
+            "features_tab2_title": "成绩数据的可视化",
+            "features_tab2_desc": "记录考试成绩，并通过图表进行可视化展示，直观分析成绩变化趋势",
+            "features_tab3_title": "AI 语音朗读",
+            "features_tab3_desc": "抓取时事新闻，并提供多种语音风格的 AI 朗读，提升听力和阅读能力",
+            "features_tab4_title": "现代化的UI界面",
+            "features_tab4_desc": "基于 [Element Plus] 构建，提供简洁、直观的用户界面",
+            "footer_about_title": "关于",
+            "footer_about_m1": "产品说明",
+            "footer_about_m1_desc": "产品说明",
+            "footer_resources_title": "资源",
+            "footer_resources_m1": "Windows",
+            "footer_resources_m1_desc": "Windows版下载",
+            "footer_resources_m2": "Android (计划中)",
+            "footer_resources_m2_desc": "Android版下载",
+            "footer_resources_m3": "iOS (计划中)",
+            "footer_resources_m3_desc": "iOS版下载",
+            "footer_resources_m4": "Wechat (计划中)",
+            "footer_resources_m4_desc": "微信小程序",
+            "footer_terms_title": "条款",
+            "footer_terms_m1": "条款和条件",
+            "footer_terms_m1_desc": "条款和条件",
+            "footer_social_title": "社交",
+            "footer_social_m1": "Github",
+            "footer_social_m1_desc": "查看我的 GitHub"
+        }
     },
     "openlink": {
         "email_verification": {

@@ -1,14 +1,14 @@
+import Image from "next/image";
+import Link from "next/link";
+import LocalizedLink from "@/components/localized-link";
 import { Typography } from "@/components/typography";
 import { buttonVariants } from "@/components/ui/button";
 import { Author, getAllBlogStaticPaths, getBlogForSlug } from "@/lib/markdown";
 import { ArrowLeftIcon } from "lucide-react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { formatDate } from "@/lib/utils";
-import Image from "next/image";
 import { getDictionary, LangProps } from "@/lib/dictionaries";
-import LocalizedLink from "@/components/localized-link";
 
 type PageProps = {
   params: Promise<{ slug: string }>;

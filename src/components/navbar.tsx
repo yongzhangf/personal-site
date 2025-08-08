@@ -9,7 +9,7 @@ import { SheetClose } from "@/components/ui/sheet";
 import LangSelect from "./lang-select";
 import { Dictionary } from "@/lib/dictionaries";
 import LocalizedLink from "./localized-link";
-import GitHubIcon from './ui/icons/brands';
+import { GitHubIcon } from '@/components/ui/icons/brands';
 
 export const NAVLINKS = [
   {
@@ -22,8 +22,8 @@ export const NAVLINKS = [
     href: "/blog",
   },
   {
-    title: "application",
-    href: "#",
+    title: "l-assistant",
+    href: "/apps/l-assistant",
   }
   // {
   //   title: "community",
