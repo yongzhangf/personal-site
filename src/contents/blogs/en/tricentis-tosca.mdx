@@ -1,0 +1,137 @@
+---
+title: 【Learning】Tricentis Tosca
+description: AI-driven test automation for modern software delivery.
+date: 05-08-2025
+authors:
+  - avatar: "/public/logo/logo-t-128.png"
+    handle: yongzhangf
+    username: ZHANG Yong
+    handleUrl: https://github.com/yongzhangf
+cover: "/public/blogs/tricentis-tosca/cover.png"
+---
+
+# Tricentis Tosca Learning 
+---
+## 0. Questions before learning
+
+> 1. 怎么做Tosca项目估算
+> 2. Wait on 时间很长的话怎么能继续进行测试？
+> 3. 怎么比较单元格颜色
+> 4. Table里面如果一个人的name是Sherry，有多行，怎么定位到具体的某一行
+> 5. loop的时候怎么知道自己loop了几次
+> 6. 时间表达式，希望日期前10天
+> 7. 如果有三个一样的box怎么定位到第二个
+> 8. 取动态生成的值的某个部分
+> 9. table里面100条数据 怎么精确找到其中一条并退出
+
+## 1. Learning
+### 1. Tricentis Tosca Fundamentals - Automating web application testing `AS1`
+
+1.1. Workspace
+- Type of Repository
+  - Single User (import tsu \<-> Export tsu)
+  - Muti User
+
+- Constitution
+  - Plan
+  - Create
+  - Execute
+
+1.2. Base Sections
+- **Modules**
+  > Think of Modules as folders that contain controls in your System Under Test.
+  > In other words, Modules comprise the technical information required to steer your System Under Test.
+- TestCases
+  >  Business information necessary to instruct Tosca to automate your System Under Test.
+- Execution
+  > Execute these TestCases in the Execution section.
+  > You’ll log the results of different Execution Runs over time and you can identify and report bugs step by step.
+- Requirements
+  > Design a test structure that mirrors our business cases and risks.
+
+1.3. Best Practice
+  1. Use naming conventions
+    > Repository Structure
+    >   Component folder with:
+    >   - Templates and reference
+    >   - Relevant content for all projects (Libraries and Modules)
+
+    > One Component folder for each project:
+    > - Requirements
+    > - TestCaseDesign
+    > - TestCases
+    > - Execution
+    > - Modules folders
+
+  2. Four eyes principle (Using the three approval stages for artifact creation)
+    > - In work
+    > - Ready for Approval
+    > - Approved
+
+  *New artifacts should only be created within "In work" folders and
+  then moved to "Ready for approval" folders. As soon as they're approved by someone else,
+  they can be moved into the "Approved" folders where they can be used.*
+
+1.4. System Under Test (SUT)
+> Knowing your System Under Test inside out is going to be crucial when approaching testing.
+> You will need to know what the **expected and the desired outcomes** are, as well as the different possible paths to reach them.
+> This knowledge is going to be central in understanding possible bugs and defects found while testing.
+
+
+1.5. Model-based Testing differ from the Script-Based
+> The modules are Lego-like "building blocks" that can be combined and reuse to create your tests. 
+> They can also be reused as many times as needed. Thanks to these models, testers no longer have to script, rather, only enter the correct test data.
+> This also means that you'll no longer need to maintain a code repository.
+> And this is why Model-Based Test Automation has the edge against the Script-Based one.
+
+- Reduced Maintenance
+```mermaid
+graph LR
+  A[System] --> B[Module]
+  B[Module] --> C[Test Cases]
+  B[Module] --> D[Test Cases]
+  B[Module] --> E[Test Cases]
+```
+
+- Model Based Test Automation
+![Model Based Test Automation](/public/blogs/tricentis-tosca/AS1/05/05-MBTA-01.png)
+- Tricentis support
+![Tricentis support](/public/blogs/tricentis-tosca/AS1/05/05-MBTA-02.png)
+- Difference between Model Based and Script Based
+![Model Based DIFF Script Based](/public/blogs/tricentis-tosca/AS1/05/05-MBTA-03.png)
+
+1.6 Standard Modules
+> Standard Modules allow you to *quickly and easily automate tasks* or objects that
+> would otherwise be complex, or time consuming to automate every time
+
+1.7 XScan
+> XScan can scan various applications and it also supports almost all major technologies.
+
+
+> During automation, Tosca will look first for the anchor control, and then search for the target control in relation to the anchor control. 
+> It does this using two possible methods: shortest path or coordinate.
+
+> With Shortest Path:
+>> The system searches > each tree level for the control to be identified starting from the anchor control.
+>> The search starts directly beneath the control and goes from bottom to top up to the root element.
+
+> With Coordinate method:
+>> The exact position of the control to be identified is searched via coordinates.
+>> *This option is highly dependent on the screen resolution.*
+>> If the initial resolution changed, the control might not be found during test execution.
+>> The anchor must be unique. 
+
+
+1-11. Test Cases
+- TestCase Structure (Standard)
+  - Precondition
+  - Process
+  - Postcondition
+
+- Process Structure (Example)
+  - Order Product
+  - Start Checkout
+  - Checkout Process
+  - Verification of Prices
+  - Confirmation
+  - Verification of Success
