@@ -13,18 +13,19 @@ type Props = {
 
 export function FeaturesCarousel({ features, className }: Props) {
   const [carouselApi, setCarouselApi] = useState<CarouselApi>();
-  const [current, setCurrent] = useState(0);
+  const [current, setCurrent] = useState(1);
 
   useEffect(() => {
-    if (!carouselApi) {
-      return;
-    }
+    if (!carouselApi) return;
 
-    setCurrent(carouselApi.selectedScrollSnap() + 1);
-
-    carouselApi.on("select", () => {
+    const onSelect = () => {
       setCurrent(carouselApi.selectedScrollSnap() + 1);
-    });
+    };
+    carouselApi.on("select", onSelect);
+
+    return () => {
+      carouselApi.off("select", onSelect);
+    };
   }, [carouselApi]);
 
   return (
@@ -34,7 +35,7 @@ export function FeaturesCarousel({ features, className }: Props) {
           {features.map((feature, index) => (
             <CarouselItem
               key={feature.title}
-              className="basis-[var(--carousel-item-width)] [--carousel-item-width:240px]"
+              className="basis-(--carousel-item-width) [--carousel-item-width:240px]"
               onClick={() => {
                 carouselApi?.scrollTo(index);
                 setCurrent(index + 1);

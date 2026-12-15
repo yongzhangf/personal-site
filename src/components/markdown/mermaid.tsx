@@ -1,4 +1,5 @@
 'use client'
+import "d3-transition";
 import dynamic from 'next/dynamic'
 import type { MermaidProps } from 'mdx-mermaid/lib/Mermaid'
 

@@ -11,7 +11,7 @@ export default async function Home({ params }: LangProps) {
   const dict = await getDictionary(lang);
   
   return (
-    <div className="flex sm:min-h-[85.5vh] min-h-[85vh] flex-col items-center justify-center text-center px-2 sm:py-8 py-12">
+    <div className="flex min-h-[calc(100svh-8rem)] flex-col items-center justify-center text-center px-2 sm:py-8 py-12">
       <div className="w-full h-full absolute z-[-1]">
         <Particles
           particleColors={new Map([
@@ -34,7 +34,7 @@ export default async function Home({ params }: LangProps) {
         direction="top"
         className="text-6xl mb-8"
       />
-      <ShinyText text={dict.home.sub_header} disabled={false} speed={3} className='mb-8 sm:text-lg max-w-[1200px] text-muted-foreground custom-class' />
+      <ShinyText text={dict.home.sub_header} disabled={false} speed={3} className='mb-8 sm:text-lg max-w-300 text-muted-foreground custom-class' />
       <div className="flex flex-row items-center gap-5">
         {/* <LocalizedLink
           href={`/docs${page_routes[0].href}`}

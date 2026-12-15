@@ -14,6 +14,7 @@ export default function Image({
   alt = "alt",
   width = 800,
   height = 350,
+  style,
   ...props
 }: ImageProps) {
   if (!src) return null;
@@ -23,6 +24,7 @@ export default function Image({
       alt={alt}
       width={width as Width}
       height={height as Height}
+      style={{ ...style, height: "auto" }}
       quality={40}
       {...props}
     />

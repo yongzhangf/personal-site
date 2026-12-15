@@ -25,7 +25,7 @@ export default async function EmailVerificationSuccess({ params }: LangProps) {
 
   return (
     <div className="flex sm:min-h-[80vh] min-h-[85vh] w-full flex-col items-center justify-center text-center bg-transparent">
-      <div className="max-w-md w-full rounded-xl shadow-lg overflow-hidden p-8 text-center bg-gradient-to-br from-indigo-50 to-teal-200 dark:from-indigo-300 dark:via-purple-300 dark:to-pink-300">
+      <div className="max-w-md w-full rounded-xl shadow-lg overflow-hidden p-8 text-center bg-linear-to-br from-indigo-50 to-teal-200 dark:from-indigo-300 dark:via-purple-300 dark:to-pink-300">
         <div className="mx-auto flex items-center justify-center h-16 w-16 rounded-full mb-6">
           <CheckCircle className="h-10 w-10 text-blue-500" />
         </div>

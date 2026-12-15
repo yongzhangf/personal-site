@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { Moon, Sun } from "lucide-react";
-import { useTheme } from "next-themes";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -13,6 +12,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Dictionary } from "@/lib/dictionaries";
 import { useDictionary } from "./contexts/dictionary-provider";
+import { useTheme } from "./contexts/theme-provider";
 
 export function ModeToggle({}: { dict: Dictionary }) {
   const { setTheme } = useTheme();

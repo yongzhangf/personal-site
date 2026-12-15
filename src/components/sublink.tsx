@@ -7,7 +7,7 @@ import {
 import { cn } from "@/lib/utils";
 import { SheetClose } from "@/components/ui/sheet";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { usePathname } from "next/navigation";
 import LocalizedLink from "./localized-link";
 import { useDictionary } from "./contexts/dictionary-provider";
@@ -21,12 +21,16 @@ export default function SubLink({
   isSheet,
 }: EachRoute & { level: number; isSheet: boolean }) {
   const path = usePathname();
-  const [isOpen, setIsOpen] = useState(level == 0);
+  const [openOverride, setOpenOverride] = useState<{
+    path: string;
+    value: boolean;
+  } | null>(null);
+  const routeMatches = path === href || path.includes(href);
+  const isOpen =
+    openOverride?.path === path
+      ? openOverride.value
+      : level === 0 || routeMatches;
   const dict = useDictionary();
-
-  useEffect(() => {
-    if (path == href || path.includes(href)) setIsOpen(true);
-  }, [href, path]);
 
   const Comp = (
     <LocalizedLink
@@ -55,7 +59,10 @@ export default function SubLink({
 
   return (
     <div className="flex flex-col gap-1 w-full">
-      <Collapsible open={isOpen} onOpenChange={setIsOpen}>
+      <Collapsible
+        open={isOpen}
+        onOpenChange={(value) => setOpenOverride({ path, value })}
+      >
         <CollapsibleTrigger className="w-full pr-5">
           <div className="flex items-center justify-between cursor-pointer w-full">
             {titleOrLink}

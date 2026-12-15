@@ -2,14 +2,29 @@ import { compileMDX } from "next-mdx-remote/rsc";
 import path from "path";
 import { promises as fs } from "fs";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
 import rehypePrism from "rehype-prism-plus";
 import rehypeAutolinkHeadings from "rehype-autolink-headings";
 import rehypeSlug from "rehype-slug";
+import rehypeKatex from "rehype-katex";
 import rehypeCodeTitles from "rehype-code-titles";
 import { page_routes, ROUTES } from "./routes-config";
 import { visit } from "unist-util-visit";
 import matter from "gray-matter";
 import { Locale } from "./locale";
+import GithubSlugger from "github-slugger";
+import { createElement, type ComponentProps } from "react";
+
+function MarkdownTable({
+  children,
+  ...props
+}: ComponentProps<"table">) {
+  return createElement(
+    "div",
+    { className: "my-4 min-w-0 max-w-full overflow-x-auto" },
+    createElement("table", props, children),
+  );
+}
 
 // custom components imports
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -29,6 +44,7 @@ const components = {
   TabsList,
   TabsTrigger,
   pre: Pre,
+  table: MarkdownTable,
   Note,
   Stepper,
   StepperItem,
@@ -50,12 +66,14 @@ async function parseMdx<Frontmatter>(rawMdx: string) {
           rehypeCodeTitles,
           rehypePrism,
           rehypeSlug,
+          rehypeKatex,
           rehypeAutolinkHeadings,
           postProcess,
         ],
         remarkPlugins: [
           [remarkGfm],
-          [mdxMermaid]
+          [remarkMath],
+          [mdxMermaid],
         ],
       },
     },
@@ -83,21 +101,65 @@ export async function getDocsForSlug(slug: string) {
 export async function getDocsTocs(slug: string) {
   const contentPath = getDocsContentPath(slug);
   const rawMdx = await fs.readFile(contentPath, "utf-8");
-  // captures between ## - #### can modify accordingly
-  const headingsRegex = /^(#{2,4})\s(.+)$/gm;
-  let match;
-  const extractedHeadings = [];
-  while ((match = headingsRegex.exec(rawMdx)) !== null) {
-    const headingLevel = match[1].length;
-    const headingText = match[2].trim();
-    const slug = sluggify(headingText);
-    extractedHeadings.push({
-      level: headingLevel,
-      text: headingText,
-      href: `#${slug}`,
+  return getTocsFromMarkdown(rawMdx);
+}
+
+export async function getBlogTocs(slug: string, lang: Locale) {
+  const contentPath = path.join(
+    process.cwd(),
+    "src",
+    "contents",
+    "blogs",
+    lang,
+    `${slug}.mdx`,
+  );
+  const rawMdx = await fs.readFile(contentPath, "utf-8");
+  return getTocsFromMarkdown(matter(rawMdx).content);
+}
+
+export type TocEntry = {
+  level: number;
+  text: string;
+  href: string;
+};
+
+function getTocsFromMarkdown(markdown: string): TocEntry[] {
+  const slugger = new GithubSlugger();
+  const headings: TocEntry[] = [];
+  let fence: { marker: string; length: number } | undefined;
+
+  for (const line of markdown.split(/\r?\n/)) {
+    const fenceMatch = line.match(/^ {0,3}(`{3,}|~{3,})/);
+    if (fence) {
+      if (
+        fenceMatch?.[1][0] === fence.marker &&
+        fenceMatch[1].length >= fence.length
+      ) {
+        fence = undefined;
+      }
+      continue;
+    }
+    if (fenceMatch) {
+      fence = { marker: fenceMatch[1][0], length: fenceMatch[1].length };
+      continue;
+    }
+
+    const heading = line.match(/^ {0,3}(#{2,4})\s+(.+?)\s*#*\s*$/);
+    if (!heading) continue;
+
+    const text = heading[2]
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+      .replace(/<([^>]+)>/g, "$1")
+      .trim();
+    headings.push({
+      level: heading[1].length,
+      text,
+      href: `#${slugger.slug(text)}`,
     });
   }
-  return extractedHeadings;
+
+  return headings;
 }
 
 export function getPreviousNext(path: string) {
@@ -106,15 +168,6 @@ export function getPreviousNext(path: string) {
     prev: page_routes[index - 1],
     next: page_routes[index + 1],
   };
-}
-
-function sluggify(text: string) {
-  return text
-    .normalize("NFKC") // Normalize Unicode (important for consistency)
-    .toLowerCase()
-    .trim()
-    .replace(/[\s]+/g, "-") // Replace spaces with hyphens
-    .replace(/[!\"#$%&'()*+,./:;<=>?@[\\\]^_`{|}~]/g, ""); // Remove punctuation
 }
 
 function getDocsContentPath(slug: string) {
@@ -157,7 +210,7 @@ export async function getAllChilds(pathString: string) {
 }
 
 // for copying the code in pre
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+ 
 const preProcess = () => (tree: any) => {
   visit(tree, (node) => {
     if (node?.type === "element" && node?.tagName === "pre") {
@@ -168,7 +221,7 @@ const preProcess = () => (tree: any) => {
   });
 };
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+ 
 const postProcess = () => (tree: any) => {
   visit(tree, "element", (node) => {
     if (node?.type === "element" && node?.tagName === "pre") {
@@ -228,10 +281,14 @@ export async function getBlogForSlug(slug: string, lang: Locale) {
     "/src/contents/blogs/",
     `${lang}/${slug}.mdx`,
   );
+  let rawMdx: string;
   try {
-    const rawMdx = await fs.readFile(blogFile, "utf-8");
-    return await parseMdx<BlogMdxFrontmatter>(rawMdx);
-  } catch {
-    return undefined;
+    rawMdx = await fs.readFile(blogFile, "utf-8");
+  } catch (err) {
+    if (err instanceof Error && "code" in err && err.code === "ENOENT") {
+      return undefined;
+    }
+    throw err;
   }
+  return await parseMdx<BlogMdxFrontmatter>(rawMdx);
 }

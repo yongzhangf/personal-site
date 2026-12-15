@@ -135,3 +135,78 @@ graph LR
   - Verification of Prices
   - Confirmation
   - Verification of Success
+
+
+#### 1-a Difference between Attribute and Instance
+在Tosca自动化测试工具中，$1和#1在表格的行列设置中有以下核心区别：
+
+1. ‌参数化引用（\$1）
+  - **动态绑定‌:** \$1表示引用测试步骤中的第一个参数值，用于动态指定表格的行或列索引。
+例如，若参数传入值为2，则row=$1会操作第2行
+  - **灵活性‌:** 支持通过外部输入或变量传递行/列位置，避免硬编码，适用于数据驱动的测试场景
+
+2. ‌静态索引（#1）
+  - **固定位置‌:** #1通常表示表格的第1行或第1列（索引可能从0或1开始，需根据控件属性确认），
+    属于静态指定
+
+  - **直接定位‌:** 适用于行/列位置固定的场景，无需依赖外部参数，但缺乏灵活性
+
+3. ‌关键差异总结‌
+
+|特性|$1|#1|
+|--|--|--|
+|‌动态性‌|依赖参数动态替换|固定索引|
+|‌适用场景‌|数据驱动测试|结构稳定的表格操作|
+|‌安全性‌|需验证参数有效性|无参数注入风险|
+
+若需处理动态数据（如循环遍历行），优先使用$1；若操作固定行/列（如表头），则选择#1
+
+
+---
+### 2. Tricentis Tosca Fundamentals - Optimizing Test Automation with Centralized Test Data `AS2`
+
+2.1. Test Sheet creation
+
+- Difference between Attribute and Instance
+  - Attribute
+    > Expresses `feature` of an object, person or functionality
+    > eg. hair color
+  - Instance
+    > Expresses the different `variants` of an Attribute
+    > eg. blond, brown, black 
+
+
+2.2 UI vs API Testing
+
+|UI|API|
+|--|---|
+|Webpage loading times | No webpage loading times |
+| - Size | No resolution |
+| - Connection speed | No browser needed |
+|Resolution | No zoom |
+|Browser | No re-scanning of Modules after UI changes |
+|Zoom | Earlier identification of issues |
+|Re-scanning Modules after UI changes | Access to hidden parts of the code |
+
+- API testing `cannot` fully `replace` UI testing
+- The `UI` will always `need` to be `tested` as well
+
+
+3.1 Requirements
+3.1.1 Basic Weighting
+
+**Weight:**
+- `0 (lowest) ~ 10(highest)`
+- `0 (lowest) ~ 5(highest)` *Best practice is to use a simple scale from 1 to 5*
+
+{/* $$Risk Weight = 2^{\text{frequency}} \times 2^{\text{potential damage}}$$ */}
+
+3.3 Instance
+3.3.1 Property: Character
+- **Valid:** We do not expect an error occcur
+- **Invalid:** This should result in an error
+- **StraightThrough:** The path through an application with the least dependencies
+
+3.3.2 Property: Position
+- **Inner value:** Values that do not fall immediately arround the boundaries
+- **Boundary value:** Boundaries are the values at the end of a particular range

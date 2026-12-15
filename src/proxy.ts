@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getLocale, pathnameHasLocale } from "./lib/locale";
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
     // Check if there is any supported locale in the pathname
     const { pathname } = request.nextUrl;
 

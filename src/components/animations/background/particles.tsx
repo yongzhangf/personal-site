@@ -1,8 +1,8 @@
 'use client'
 
 import React, { useEffect, useRef } from "react";
-import { useTheme } from "next-themes";
 import { Renderer, Camera, Geometry, Program, Mesh } from "ogl";
+import { useTheme } from "@/components/contexts/theme-provider";
 
 
 type ParticleColors = Map<string, string[]>

@@ -1,0 +1,2467 @@
+---
+title: "【学习】全栈面试"
+description: "面向 Java 全栈岗位。本文不只列考点，也补充核心原理、常见误区和最小示例。"
+date: "11-12-2026"
+authors:
+  - avatar: "/public/logo/logo-t-128.png"
+    handle: yongzhangf
+    username: ZHANG Yong
+    handleUrl: https://github.com/yongzhangf
+cover: "/public/blogs/interview-fullstack/cover.png"
+---
+
+# Java 全栈面试学习大纲（八股文与实战）
+
+> 面向 Java 全栈岗位。本文不只列考点，也补充核心原理、常见误区和最小示例。示例以 Java 17、Spring Boot 3、MySQL/InnoDB、Vue 3、React 为主；不同版本的实现细节可能不同，回答时先说明适用版本。
+>
+> **复习原则：**先讲清楚“是什么”，再解释“为什么”，最后结合项目说明“怎么用、有什么代价、如何验证”。不要把某一版本的底层实现当成所有版本都不变的规范。
+>
+> **阅读路线：**一 Java 基础/JVM → 二 版本特性（表 + 展开）→ 三 并发 → 四 Spring → 五 数据库 → 六 前端 → 七 部署 → 八 系统设计 → 九 AI → 十 项目 → 十一 复习与自测。
+
+## 一、Java 基础与 JVM
+
+### 1. Java 基础
+
+#### 面向对象、重载与重写
+
+- **封装**：隐藏对象内部状态，通过受控方法维护不变量，例如余额只能通过校验后的转账方法修改。
+- **继承**：表达稳定的 “is-a” 关系并复用行为。若子类不能替代父类，应优先考虑组合而非继承。
+- **多态**：调用行为由运行时实际对象决定。变量的声明类型影响编译期可见的方法，实际类型影响重写方法的分派。
+- **重载（overload）**：同一作用域方法名相同、参数列表不同；由编译器根据参数类型、数量等选择。
+- **重写（override）**：子类提供父类实例方法的新实现；需遵循访问权限、返回类型等规则。静态方法是隐藏，不是动态重写。
+
+| 对比 | 重载（overload） | 重写（override） |
+| --- | --- | --- |
+| 发生位置 | 同一个类中 | 父子类之间 |
+| 决定时机 | 编译期按参数列表选择 | 运行期按实际对象分派 |
+| 主要约束 | 方法名相同、参数列表不同 | 访问权限不能缩小，返回类型兼容 |
+| 静态方法 | 可以重载 | 静态方法是隐藏，不是重写 |
+
+```java
+class Base {
+    void show(String s) { }
+    static void helper() { }
+}
+class Child extends Base {
+    @Override void show(String s) { super.show(s); } // 重写
+    void show(Integer i) { }                         // 重载（Child 自己的方法）
+    static void helper() { }                         // 隐藏父类静态方法
+}
+```
+
+#### `==`、`equals()` 与 `hashCode()`
+
+- 基本类型的 `==` 比较值；引用类型的 `==` 比较是否为同一个对象。
+- `equals()` 表达逻辑相等。若类重写 `equals()`，必须同时重写 `hashCode()`。
+- 约定：相等对象的哈希值必须相等；哈希值相同不代表对象相等。
+- `HashMap` 先根据哈希值定位桶，再用哈希值及 `equals()` 判断键。键参与 `equals/hashCode` 的字段在放入 Map 后不应改变，否则可能无法按原键查回。
+
+```java
+record UserKey(long tenantId, String username) {}
+
+Map<UserKey, String> users = new HashMap<>();
+users.put(new UserKey(7, "alice"), "Alice");
+String name = users.get(new UserKey(7, "alice")); // Alice
+```
+
+#### 字符串与不可变对象
+
+- `String` 不可变，便于共享、缓存哈希值，并降低并发使用中的状态变化风险。
+- `StringBuilder` 可变且非线程安全，适合方法内拼接；`StringBuffer` 的方法带同步，通常不作为默认选择。
+- 循环中不断执行 `result += part` 可能产生许多中间字符串；大量拼接使用 `StringBuilder`。
+- `final` 修饰引用只表示引用不能重新赋值，不代表引用对象不可变。不可变类应避免暴露可变内部状态，构造时复制输入、读取时返回安全副本。
+
+#### `final`、`finally`、`finalize`
+
+- `final` 可用于变量、方法、类：变量只能赋值一次；方法不能被重写；类不能被继承。
+- `finally` 用于清理资源，但不要依赖它执行关键业务；进程被强制终止等情况下它不保证执行。资源优先使用 `try-with-resources`。
+- `finalize()` 已弃用，不应作为资源释放方案。使用 `AutoCloseable`、显式关闭或 Cleaner 等明确机制。
+
+```java
+try (var input = Files.newInputStream(Path.of("data.txt"))) {
+    return input.readAllBytes();
+}
+```
+
+#### 抽象类、接口与泛型
+
+- 接口用于定义能力或契约，一个类可实现多个接口；
+- 抽象类适合共享状态和部分实现，但 Java 类只能继承一个父类。
+- 泛型让类型约束在编译期检查。Java 泛型存在类型擦除，运行时通常不能直接区分 `List<String>` 与 `List<Integer>`。
+- PECS（Producer-Extends, Consumer-Super）：从集合**读取**用 `extends`，向集合**写入**用 `super`。
+
+```java
+// 生产者：只读为 Number，不能安全地添加任何具体数值
+void sum(List<? extends Number> values) {
+    double total = 0;
+    for (Number n : values) total += n.doubleValue();
+    // values.add(1); // 编译失败
+}
+
+// 消费者：可安全写入 Integer，读取只能保证是 Object
+void addNumbers(List<? super Integer> sink) {
+    sink.add(1);
+    Object first = sink.get(0);
+}
+```
+
+- 泛型擦除还带来：不能 `new T()`、不能用泛型数组、重载方法不能只靠泛型参数区分；需要运行时类型时用 `Class<T>` 显式传入。
+
+#### 抽象选择：接口、抽象类与组合
+
+| 场景 | 选择 | 原因 |
+| --- | --- | --- |
+| 定义一组能力/契约，可被多类实现 | 接口 | Java 支持多实现，便于按能力组合类型 |
+| 多个子类共享状态与部分实现，且关系稳定 | 抽象类 | 单继承，适合表达 “is-a” 与模板方法 |
+| 只是复用一段行为，类之间不构成稳定父子关系 | 组合 + 委托 | 避免继承把实现细节绑死，运行时更灵活 |
+
+> 接口可以声明 `default` 方法提供默认实现，但它不替代抽象类的状态共享；若子类不能通过“是一个”的检验，优先用组合。
+
+#### 集合
+
+- `ArrayList` 基于动态数组：按下标访问快，尾部追加通常摊销 O(1)，中间插入/删除要移动元素。
+- `LinkedList` 是双向链表：已知节点位置插入删除方便，但按下标访问需遍历；实际业务中并不因“链表”就必然比数组列表快。
+- `HashMap` 在常见 JDK 实现中由桶数组、链表/树节点组成；哈希冲突严重时可能树化。容量、负载因子和扩容会影响内存与性能。它不是线程安全容器。
+- `HashSet` 基于 Map 保存元素；元素相等性依赖 `equals/hashCode`。
+- `ConcurrentHashMap` 提供并发访问能力；不要依赖其遍历结果是全局一致快照。复合逻辑要用原子 API，如 `computeIfAbsent`，仍须避免在映射函数内做长时间或递归操作。
+
+```java
+ConcurrentMap<String, LongAdder> counts = new ConcurrentHashMap<>();
+counts.computeIfAbsent("login", key -> new LongAdder()).increment();
+```
+
+##### HashMap 与 ConcurrentHashMap：版本差异与线程安全
+
+| 维度 | HashMap（JDK 1.7） | HashMap（JDK 1.8） |
+| --- | --- | --- |
+| 结构 | 数组 + 链表 | 数组 + 链表 + 红黑树 |
+| 冲突处理 | 拉链法，链表过长仍线性查找 | 链表长度达阈值且容量足够时树化，避免极端冲突下查询退化 |
+| 扩容插入 | 头插法，多线程扩容可能形成环形链表 | 尾插法，避免死循环 |
+| 线程安全 | 不安全 | 仍不安全：可能数据覆盖、`size` 不准确 |
+
+- 默认容量 16、负载因子 0.75，容量保持 2 的幂：扩容时元素要么留在原下标，要么移到“原下标 + 旧容量”。
+- 树化不是一冲突就发生，还受最小树化容量限制；树也可能在扩容后退化回链表。
+
+`ConcurrentHashMap`（JDK 1.8）摒弃分段锁，采用 **CAS + synchronized 锁桶头节点**：写入空桶用 CAS，哈希冲突时锁当前链表或红黑树的头节点；扩容支持多线程协助，`size` 通过 `baseCount + CounterCell` 分段累加。它不保证遍历是全局一致快照，复合逻辑要用 `computeIfAbsent` 等原子 API。
+
+
+
+#### 异常、注解与反射
+
+- 受检异常要求调用方处理或声明；`RuntimeException` 及其子类属于非受检异常。
+- 异常应在能恢复或补充上下文的边界处理；不要吞掉异常、只打印日志后返回伪成功结果。
+- 注解提供元数据；反射可在运行时发现类型和调用成员，是框架做依赖注入、序列化等功能的基础。反射会增加复杂度，并受到访问控制和原生镜像等环境限制。
+- 设计 API 时优先显式类型和普通调用；确有通用框架需求时再考虑反射。
+
+```java
+@Retention(RetentionPolicy.RUNTIME)
+@Target(ElementType.METHOD)
+@interface Audit { String value(); }
+
+class PayService {
+    @Audit("pay")
+    public void pay() { }
+}
+
+// 框架式读取：反射把注解元数据变成运行期行为
+for (Method method : PayService.class.getDeclaredMethods()) {
+    Audit audit = method.getAnnotation(Audit.class);
+    if (audit != null) {
+        System.out.println(method.getName() + " -> " + audit.value());
+    }
+}
+```
+
+### 2. JVM
+
+#### 运行时数据区
+
+| 区域 | 线程私有 | 主要作用 |
+| --- | --- | --- |
+| 程序计数器 | 是 | 记录当前字节码执行位置，执行 Native 方法时含义不同 |
+| Java 虚拟机栈 | 是 | 栈帧保存局部变量、操作数栈、返回信息 |
+| 本地方法栈 | 是 | 服务于 Native 调用，具体实现由 JVM 决定 |
+| 堆 | 否 | 存放对象实例，是 GC 主要管理区域 |
+| 方法区 | 否 | 规范概念；HotSpot 中类元数据通常在 Metaspace |
+
+- 堆的具体分区（新生代/老年代或 Region）取决于收集器与配置，不要把所有 JDK 都说成同一套结构。
+- 递归过深可能导致 `StackOverflowError`；方法区是规范概念，不要简单等同于永久代，HotSpot 中类元数据通常在 Metaspace。
+
+#### 类加载与对象创建
+
+**1. 类加载的五个阶段**
+
+| 阶段 | 主要动作 | 面试要点 |
+| --- | --- | --- |
+| 加载 | 按全限定名取得类的二进制字节流，生成 `Class` 对象 | 字节流可来自 class 文件、jar、网络或运行时生成 |
+| 验证 | 检查字节流符合 JVM 规范 | 防止恶意字节码破坏虚拟机结构 |
+| 准备 | 为静态变量分配内存并设置**默认值** | `static int a = 1` 此时是 `0` 而不是 `1` |
+| 解析 | 把常量池中的符号引用转为直接引用 | 解析可发生在初始化前，也可延迟到首次使用 |
+| 初始化 | 执行 `<clinit>()`，为静态变量赋程序设定值 | 父类先于子类；JVM 保证多线程下只初始化一次 |
+
+**2. 双亲委派**
+
+- 加载请求先委派父加载器，父加载器无法完成时才由自己尝试。它保证 `java.lang.String` 这类核心类不会被应用中的同名类覆盖，也减少重复加载。
+- 破坏场景：SPI（如 JDBC）让父加载器定义的标准接口去加载子加载器中的实现，需要线程上下文类加载器；OSGi、Tomcat 等容器有各自的加载隔离策略。
+- 自定义类加载器通常继承 `ClassLoader` 并重写 `findClass`；随意重写 `loadClass` 会破坏委派约定。
+
+**3. 对象创建步骤**
+
+1. 检查常量池中的类符号引用，确认类已加载、解析和初始化。
+2. 为对象分配内存（指针碰撞或空闲列表，取决于堆空间是否规整）。
+3. 初始化对象头与字段默认值：mark word、类型指针，实例字段为 `0/null/false`。
+4. 执行 `<init>`：字段初始化、实例代码块、构造器，完成后对象才处于可用状态。
+5. JIT 可能借助逃逸分析做标量替换，对象不一定真的分配在堆上。
+
+#### 垃圾回收与排查
+
+**1. 判断对象是否可回收**
+
+- HotSpot 主要用可达性分析：从 GC Roots（虚拟机栈中的引用、静态字段、常量引用、JNI 引用、活跃线程等）出发不可达的对象可回收；引用计数无法处理循环引用。
+- 引用强度：强引用 / 软引用（内存不足时回收）/ 弱引用（下次 GC 就回收）/ 虚引用（仅用于回收通知）。`ThreadLocalMap` 的弱 key 是典型例子，但它的 value 仍是强引用。
+- `finalize()` 已废弃，不要用它做资源释放；优先 `try-with-resources` 或 `Cleaner`。
+
+**2. 三种基础回收算法**
+
+| 算法 | 做法 | 特点 |
+| --- | --- | --- |
+| 标记-清除 | 标记存活对象，清除未标记对象 | 简单，但容易产生内存碎片 |
+| 复制 | 把存活对象复制到另一块区域 | 适合存活率低的新生代；空间利用率低 |
+| 标记-整理 | 标记后把存活对象向一端移动 | 无碎片，但整理有成本，适合老年代 |
+
+**3. 分代思想与常见收集器**
+
+- 大多数对象朝生夕死：新生代用复制算法（Eden + Survivor），多次 GC 后仍存活的对象晋升老年代。
+- 收集器决定“回收哪些区域、用什么算法、哪些阶段停顿”：G1 面向可预测停顿、按 Region 回收；ZGC 追求极低延迟，大部分阶段并发执行。具体阶段与参数随 JDK 版本变化，不要背某一版本的固定流程。
+- STW（Stop-The-World）指应用线程在部分 GC 阶段暂停。目标不是“零停顿”，而是在吞吐与延迟之间满足业务 SLO。
+
+**4. 从 GC 日志看问题**
+
+- 先看 Young GC 的频率与耗时、Full GC 次数、各区使用量趋势，再结合分配速率与晋升量定位。
+- 分配速率过高：检查循环内创建大对象、集合容量未预估、缓存无界增长。
+- Full GC 频繁但堆用量不高：可能是元空间、直接内存、类加载器泄漏，或显式调用了 `System.gc()`。
+
+**5. OOM 排查顺序**
+
+1. 确认错误类型：`Java heap space`、`GC overhead limit exceeded`、`Metaspace`、`Direct buffer memory`、`unable to create new native thread`，方向完全不同。
+2. 确认发生时间与触发操作，对照发布记录、流量峰值和定时任务。
+3. 保留现场：GC 日志、堆转储（`-XX:+HeapDumpOnOutOfMemoryError`）、线程栈、容器内存限制与监控曲线。
+4. 用 MAT / JFR 看支配树和引用链，找出“谁在持有对象”，而不是只看哪个类实例最多。
+5. 修复后压测验证；单纯加大 `-Xmx` 通常只是延后暴露问题。
+
+> 生产抓取堆转储前要评估文件大小、磁盘空间与 STW 影响；容器环境还要检查内存 limit 与 JVM 参数（如 `MaxRAMPercentage`）是否匹配。
+
+## 二、Java 版本演进与核心特性
+
+> 语言特性集中按版本梳理，作为后续章节的索引：**表格按版本排**，便于查“某版本引入了什么、升级要面对什么”；**展开按主题组织**，便于理解“为什么引入、代价在哪、怎么写”。每个小节标题保留版本信息，代码演示同一逻辑的新旧两种写法。
+
+### 2.0 Java 8 及之后核心特性一览表
+
+> 版本按特性**正式发布**计，预览阶段在括号中注明；重要度为面试/实战优先级，不代表语言本身的重要性排名。
+
+| 版本 | 特性名称 | 一句话解释 / 核心作用 | 面试/实战核心考点（防坑） | 重要度 |
+| --- | --- | --- | --- | --- |
+| Java 8 | Lambda 表达式 | 允许把函数作为参数传递，极大地简化匿名内部类的写法 | 本质是函数式接口的实例（单抽象方法）；语法 `(参数) -> { 逻辑 }`；常配合 `@FunctionalInterface` 使用 | ⭐⭐⭐⭐⭐ |
+| Java 8 | Stream API | 对集合进行声明式、流式的数据处理（过滤、映射、归约） | 不存储数据、不改变源；惰性求值，没有终止操作就不执行；掌握 `map/filter/collect`；调试困难、性能不必然优于循环；Java 9 补充 `takeWhile/dropWhile/ofNullable` | ⭐⭐⭐⭐⭐ |
+| Java 8 | Optional 类 | 用显式容器表达“可能为空”，减少显式的 `if (obj != null)` | 推荐作返回值，不当参数或字段；常用 `ofNullable/orElse/ifPresent`；不实现序列化 | ⭐⭐⭐⭐ |
+| Java 8 | CompletableFuture | 支持异步任务编排与组合的 Future 实现 | `thenApply/thenCompose/thenCombine/allOf`；必须显式指定线程池；`.get()` 会阻塞调用线程；异常与超时要处理 | ⭐⭐⭐⭐ |
+| Java 8 | 方法引用 | Lambda 表达式的进一步简写，直接引用已有方法 | 四种形式：类::静态方法、对象::实例方法、类::实例方法、类::new（构造器） | ⭐⭐⭐ |
+| Java 8 | 接口默认方法/静态方法 | 接口里可以有带方法体的 `default` 和 `static` 方法 | 解决接口升级破坏实现类兼容性的问题（如 `Collection` 新增 `stream()`）；Java 9 起接口还支持私有方法 | ⭐⭐⭐ |
+| Java 8 | 新日期时间 API | 引入 `LocalDate`、`LocalDateTime`、`Duration` 等 | 不可变、线程安全，替代线程不安全的 `SimpleDateFormat`；注意时区/时区规则与旧 API 的边界 | ⭐⭐⭐⭐ |
+| Java 9 | 模块化（JPMS） | JDK 与应用的模块系统，显式声明依赖与导出 | `module-info.java`、`requires/exports`；强封装会让反射访问 JDK 内部 API 失败（Java 17 默认强封装） | ⭐⭐⭐ |
+| Java 9 | 集合工厂方法 | `List.of/Set.of/Map.of` 一行创建不可变集合 | 返回的集合不可增删改，且不允许 `null`；注意与 `Arrays.asList` 的区别 | ⭐⭐⭐ |
+| Java 10 | var 局部变量推断 | 由初始化表达式自动推断局部变量类型 | 仅用于局部变量，不能用于字段、参数、返回值；仍是静态强类型；命名要清晰，可读性优先 | ⭐⭐⭐ |
+| Java 11 | 标准 HTTP Client | 原生 HTTP Client 正式标准化，支持 HTTP/2 与异步非阻塞 | 替代老旧的 `HttpURLConnection`，支持 WebSocket；`sendAsync`、超时与取消配置 | ⭐⭐ |
+| Java 11 | 字符串与启动增强 | `String.isBlank/lines/strip/repeat`；单文件源码可直接 `java X.java` 启动 | 注意 `strip` 与 `trim` 的 Unicode 差异；单文件启动适合脚本/演示，不等于生产部署方式 | ⭐⭐ |
+| Java 14（12/13 预览） | Switch 表达式 | switch 可以作为表达式返回值，支持 `->` 语法，告别 break 穿透 | 用 `yield` 返回值；支持多条件合并 `case "A", "B" ->` | ⭐⭐⭐ |
+| Java 15（13 预览） | 文本块（Text Blocks） | 用 `"""` 定义多行字符串 | 避免拼接 JSON、SQL 时的 `\n` 地狱；注意缩进处理与尾随空格 | ⭐⭐ |
+| Java 16（14/15 预览） | instanceof 模式匹配 | 判断类型的同时完成转型并绑定变量 | `if (obj instanceof String s)` 中可直接用 `s`；变量作用域限于条件成立分支 | ⭐⭐⭐⭐ |
+| Java 16（14 预览） | Record 类 | 不可变数据载体的紧凑语法，自动生成构造器、访问器、`equals/hashCode/toString` | Java 17 LTS 包含；不是“加了 final 字段”就是 Record；数组/可变字段仍需防御性拷贝；可自定义校验 | ⭐⭐⭐⭐ |
+| Java 17（15/16 预览） | 密封类（Sealed） | 用 `sealed/permits` 限制哪些子类可以继承或实现 | 配合模式匹配获得穷尽性检查；直接子类必须是 `final`、`sealed` 或 `non-sealed` 之一 | ⭐⭐⭐ |
+| Java 21（19 预览） | 虚拟线程 | JVM 调度的轻量级线程，缓解高并发 I/O 场景下平台线程资源耗尽 | 通常不池化，用 `newVirtualThreadPerTaskExecutor`；适合 I/O 密集，不提升 CPU 密集吞吐；注意 `synchronized` 固定（pinning）等版本差异 | ⭐⭐⭐⭐⭐ |
+| Java 21（17+ 预览） | Switch 模式匹配（含 Record 模式） | `case` 直接做类型判断与解构 Record | 与 sealed 配合实现穷尽匹配，如 `case Point(int x, int y) -> ...`；`null` 与默认分支要显式处理 | ⭐⭐⭐⭐ |
+| Java 21 | SequencedCollection | 为 List/Deque/Set 提供统一的首尾访问与逆序视图 | `getFirst/getLast/reversed()`；`LinkedHashSet` 等实现 `SequencedSet`；注意 `reversed()` 是视图还是副本 | ⭐⭐⭐ |
+
+> 覆盖边界：本表列到 Java 21（LTS）；Java 22～25 的新特性见 2.13。本文主线示例仍以 Java 17 为准。
+
+### 2.1 语法简化：Lambda、方法引用与函数式接口（Java 8）
+
+**解决什么问题：**
+
+要把“一段行为”传给方法（比较规则、任务、过滤条件），Java 8 之前只能传匿名内部类实例：样板代码多，且内部类里的 `this` 指向内部类自己，容易误用。
+
+```java
+// before：行为被包在匿名内部类里
+List<String> names = Arrays.asList("carol", "alice", "bob");
+Collections.sort(names, new Comparator<String>() {
+    @Override
+    public int compare(String a, String b) {
+        return a.compareTo(b);
+    }
+});
+Runnable task = new Runnable() {
+    @Override public void run() {
+        System.out.println("working");
+    }
+};
+```
+
+**新写法与关键语法：**
+
+```java
+// after：同一逻辑，把行为直接当参数传
+names.sort(String::compareTo);
+Runnable task = () -> System.out.println("working");
+
+// 自定义函数式接口：接收行为，业务规则由调用方决定
+@FunctionalInterface
+interface PriceRule {
+    long discount(long origin);
+}
+
+long pay(long origin, PriceRule rule) {
+    return rule.discount(origin);
+}
+long amount = pay(1000, origin -> origin >= 500 ? origin - 50 : origin);
+```
+
+关键语法：`(参数) -> 表达式` 或 `(参数) -> { 语句; }`；单参数可省括号，单表达式可省 `return` 与大括号。方法引用有四种形式：类::静态方法、对象::实例方法、类::实例方法、类::new。
+
+**原理：**
+
+- Lambda 不是“匿名内部类的语法糖”：编译期生成 `invokedynamic` 调用点，运行时由 `LambdaMetafactory` 生成函数式接口实例，不额外产生匿名类文件（实现细节以 JDK 版本为准）。
+- Lambda 表达式中 `this` 指向**外围类实例**，这是与匿名内部类最容易被忽略的语义差别。
+- 它只能落在函数式接口上：接口恰好一个抽象方法，`default`/`static` 方法不算。
+
+**收益与代价：**
+
+- 收益：行为参数化，集合排序、回调、资源处理的样板代码大幅减少；配合 Stream 形成声明式风格。
+- 代价：栈帧不如普通方法直观，调试略麻烦；嵌套过多 Lambda 反而降低可读性，必要时抽成具名方法。
+
+**边界与坑：**
+
+- 捕获的局部变量必须是 final 或 effectively final（初始化后不再赋值）。
+- 重载方法同时接收两个函数式接口时，Lambda 参数可能让编译器无法选择；此时需要显式转型。
+- 不要用 Lambda 替代清晰的方法抽取；`this` 语义差异在事件监听器/回调中尤其要注意。
+
+**面试 30 秒回答：**
+
+> “Lambda 把一段行为作为函数式接口实例传递，编译后用 invokedynamic 生成实现，省掉匿名内部类样板。注意它只能用于单抽象方法的接口，捕获的局部变量必须 effectively final，且 `this` 指向外围对象。”
+
+### 2.2 数据处理：Stream API（Java 8）
+
+**解决什么问题：**
+
+命令式循环把“做什么”和“怎么做”混在一起：过滤、映射、汇总的意图被循环结构和临时变量淹没。
+
+```java
+// before：命令式循环，关注"怎么一步步做"
+List<Order> paid = new ArrayList<>();
+long total = 0;
+for (Order order : orders) {
+    if (order.status() == Status.PAID) {
+        paid.add(order);
+        total += order.amount();
+    }
+}
+```
+
+**新写法与关键语法：**
+
+```java
+// after：同一逻辑，声明要做什么
+long total = orders.stream()
+    .filter(o -> o.status() == Status.PAID)
+    .mapToLong(Order::amount)
+    .sum();
+
+List<Order> paid = orders.stream()
+    .filter(o -> o.status() == Status.PAID)
+    .toList(); // Java 16；Java 8 用 collect(Collectors.toList())
+```
+
+关键区分：**中间操作**（`filter/map/flatMap/sorted/distinct/limit/skip`）返回新 Stream，不执行；**终止操作**（`forEach/collect/count/reduce/findFirst/anyMatch`）触发整条流水线。`mapToLong` 等数值流可避免装箱。
+
+**原理：**
+
+- 惰性求值：没有终止操作，中间操作一个都不会执行。
+- Stream 不存储数据、不修改源集合，每次消费都会被“消费掉”，同一 Stream 不能重复遍历。
+- `parallel()` 使用公共 ForkJoinPool，不是自动的线程安全保证；有状态操作和顺序依赖的场景并行未必更快。
+
+**收益与代价：**
+
+- 收益：过滤—映射—汇总的组合表达力强，并行化只需换一个调用。
+- 代价：调试链路长；每条元素依次经过流水线有额外开销，简单遍历未必比 for 循环快；并行流在小数据集、有状态或 I/O 场景可能更慢。
+
+**边界与坑：**
+
+- 流是一次性的，消费后再次使用会抛异常；不要在流操作中修改源集合。
+- `peek()` 设计用途是调试，不要承载业务副作用；用 `map`/`forEach` 表达真实意图。
+- `map` 是一对一，`flatMap` 是一对多并摊平；区分 `mapToInt/Long/Double` 与装箱流。
+- Java 9 起有 `takeWhile/dropWhile/ofNullable`，Java 16 起可用 `Stream.toList()`。
+
+**面试 30 秒回答：**
+
+> “Stream 是对集合的声明式流水线，中间操作惰性、终止操作才触发，不改变源数据。它适合表达过滤/映射/汇总的组合，但不保证比循环快，流也不能重复消费；并行流还要注意线程池和有状态操作。”
+
+### 2.3 Optional：显式表达“可能为空”（Java 8）
+
+**解决什么问题**：`null` 的语义藏在约定里，调用方容易忘记判空，异常在离根因很远的地方才暴露。
+
+```java
+// before
+User user = findUser(id);
+if (user == null) return "unknown";
+return user.name();
+
+// after
+return findUser(id).map(User::name).orElse("unknown");
+```
+
+**原理与坑**：`Optional` 只是“值可能存在”的容器，不会自动消除 NPE。`orElse(f())` 的 `f()` 无论是否为空都会执行，惰性场景用 `orElseGet(() -> f())`；不要用作参数、字段或集合元素，也不实现序列化；`get()` 前须确认有值。
+
+**面试 30 秒回答：**Optional 的作用是把“可能为空”变成类型系统的一部分，推荐作返回值，配合 `map`/`orElseGet` 使用，而不是简单替换 `if (x != null)`。
+
+### 2.4 CompletableFuture：异步任务编排（Java 8）
+
+**解决什么问题**：`Future` 只能 `get()` 阻塞拿结果，多个异步任务之间的依赖、合并、异常处理很难表达。
+
+```java
+// before：提交后阻塞等待，串行叠加延迟
+Future<User> f = executor.submit(() -> userService.find(id));
+User user = f.get();           // 阻塞
+List<Order> orders = executor.submit(() -> orderService.list(id)).get();
+
+// after：声明依赖关系，异常与超时有统一入口
+CompletableFuture<User> userFuture =
+    CompletableFuture.supplyAsync(() -> userService.find(id), ioPool);
+CompletableFuture<List<Order>> orderFuture =
+    CompletableFuture.supplyAsync(() -> orderService.list(id), ioPool);
+
+CompletableFuture<UserSummary> summary = userFuture
+    .thenCombine(orderFuture, UserSummary::new)
+    .orTimeout(2, TimeUnit.SECONDS)      // Java 9+
+    .exceptionally(error -> fallbackSummary());
+```
+
+**原理与坑**：`thenApply` 是同步转换，`thenCompose` 扁平化异步链，`thenCombine` 合并两个 Future；不指定线程池时默认用 `ForkJoinPool.commonPool()`，生产应按 CPU/IO 类型显式传池；`.get()`/`.join()` 会阻塞调用线程，异常被包装。
+
+**面试 30 秒回答：**
+
+> CompletableFuture 把多个异步任务串成依赖图，用 thenCompose/thenCombine/allOf 表达顺序与聚合，异常用 exceptionally/handle 处理；关键是显式指定线程池，别让公共池承载阻塞 I/O。
+
+### 2.5 接口与集合演进：默认方法、集合工厂、SequencedCollection（Java 8/9/21）
+
+**解决什么问题**：给广泛使用的接口加方法会破坏所有实现类；创建简单不可变集合样板多；不同顺序集合的首尾操作 API 不统一。
+
+```java
+// before：升级接口会破坏实现类；创建只读集合要两步
+interface MyList { /* 想新增 skip(3) 就得改所有实现 */ }
+List<String> ids = Collections.unmodifiableList(Arrays.asList("a", "b"));
+String first = ids.get(0);                    // 首尾写法各集合不同
+Collections.reverse(list);                    // 原地修改
+
+// after
+interface MyList {
+    default MyList skip(int n) { return this; } // 默认实现，实现类无需改动
+}
+List<String> ids = List.of("a", "b");         // 不可变，拒绝 null
+Map<String, Integer> ages = Map.of("alice", 30, "bob", 28);
+String first = ids.getFirst();                // SequencedCollection，Java 21
+List<String> reversed = ids.reversed();       // 逆序视图（是否视图取决于实现）
+```
+
+**原理与坑**：默认方法用“接口提供默认实现”换取二进制兼容；Java 9 起接口还能有私有方法给默认方法复用。`List.of` 等工厂返回真正不可变集合且不允许 `null`，与“定长但可 `set`”的 `Arrays.asList` 不同；`Map.of` 超过 10 对键值要用 `Map.ofEntries`。
+
+> 默认方法解决接口升级的兼容问题；`List.of` 创建不可变集合且拒绝 null；`SequencedCollection` 统一首尾与逆序操作。
+
+### 2.6 新日期时间 API（Java 8）
+
+**解决什么问题**：`Date`/`Calendar` 可变、`SimpleDateFormat` 非线程安全，月份从 0 开始等设计反直觉。
+
+```java
+// before：SimpleDateFormat 非线程安全，常要 ThreadLocal 或每次 new
+SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
+Date date = sdf.parse("2026-12-11");
+
+// after：不可变、线程安全
+LocalDate day = LocalDate.parse("2026-12-11");
+String text = day.format(DateTimeFormatter.ofPattern("yyyy/MM/dd"));
+Instant instant = day.atStartOfDay(ZoneId.of("Asia/Shanghai")).toInstant();
+```
+
+**原理与坑**：`LocalDate/LocalDateTime` 无时区，`Instant` 是时间线上的点，`ZonedDateTime` 才带时区规则；`Duration` 表示秒/纳秒段，`Period` 表示年月日段；与旧 API 互转通过 `Instant`，不要混用两套抽象。
+
+> 新日期 API 不可变、线程安全；区分无时区的 LocalDateTime、时间线点 Instant 和带规则的 ZonedDateTime；旧 API 通过 Instant 互转。
+
+### 2.7 模块化 JPMS（Java 9）
+
+**解决什么问题**：classpath 上所有类型互相可见，依赖边界靠约定；框架大量反射访问 JDK 内部 API，升级时脆弱。
+
+```java
+// after：module-info.java 显式声明依赖与开放范围
+module com.example.order {
+    requires java.net.http;
+    exports com.example.order.api;
+    opens com.example.order.entity to com.fasterxml.jackson.databind;
+}
+```
+
+**原理与坑**：强封装让 `setAccessible(true)` 访问未开放的内部包直接失败；短期可用 `--add-opens` 绕过，但属于技术债。迁移要先理清依赖与反射使用点，模块化不等于“把所有 jar 都改成 module”。
+
+> JPMS 用 module-info 声明依赖与导出，强封装会挡住反射访问内部包；短期可用 --add-opens，但属于技术债。
+
+### 2.8 var、HTTP Client 与字符串增强（Java 10/11）
+
+**解决什么问题**：冗长的泛型声明、老旧的 `HttpURLConnection`、字符串判空/切分的样板代码。
+
+```java
+// before
+Map<String, List<Order>> groups = new HashMap<String, List<Order>>();
+HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+
+// after
+var groups = new HashMap<String, List<Order>>();       // 仅局部变量
+HttpClient client = HttpClient.newBuilder().build();   // Java 11 正式
+HttpRequest request = HttpRequest.newBuilder(uri)
+    .timeout(Duration.ofSeconds(2)).GET().build();
+HttpResponse<String> response = client.send(request, BodyHandlers.ofString());
+
+boolean blank = "   ".isBlank();                       // trim/isBlank/strip/repeat/lines
+```
+
+**原理与坑**：`var` 只是局部变量类型推断，编译后类型固定，仍是静态强类型；不能用于字段、参数、返回值、lambda 参数，初始化器必须能推出具体类型，命名要足够表意。`HttpClient` 的 `sendAsync` 返回 CompletableFuture；字符串 `strip` 按 Unicode 空白判定，与 `trim` 不同。
+
+> var 只推断局部变量，仍是静态类型；HTTP Client 支持同步/异步与 HTTP/2；String 新增判空、切分等方法，注意与旧 API 的语义差异。
+
+### 2.9 Switch 表达式与文本块（Java 14/15）
+
+**解决什么问题**：switch 靠 `break` 防穿透，且不能作为表达式返回值；多行 JSON/SQL 字符串拼接难以阅读。
+
+```java
+// before
+String level;
+switch (score) {
+    case 90: level = "A"; break;   // 忘写 break 就穿透
+    case 80:
+    case 70: level = "B"; break;
+    default: level = "C";
+}
+String json = "{\n  \"name\": \"" + name + "\",\n  \"age\": " + age + "\n}";
+
+// after
+String level = switch (score) {
+    case 90 -> "A";
+    case 80, 70 -> "B";
+    default -> "C";
+};
+String json = """
+    {
+      "name": "%s",
+      "age": %d
+    }
+    """.formatted(name, age);
+```
+
+**原理与坑**：`->` 分支直接给出值；复杂分支用块并用 `yield` 返回值（`break` 在这里不适用）。文本块由最小缩进决定公共缩进，结尾换行行为与 `"""` 位置有关；`formatted` 是 Java 15 加入的实例方法。
+
+> Switch 表达式用 -> 和 yield 消除穿透并能返回值；文本块避免多行字符串拼接，注意缩进与 formatted。
+
+### 2.10 instanceof 模式匹配与 Record（Java 16）
+
+**解决什么问题**：类型判断后立即转型的重复代码；数据载体类的构造器/getter/equals/hashCode/toString 样板。
+
+```java
+// before
+if (obj instanceof String) {
+    String s = (String) obj;
+    System.out.println(s.length());
+}
+public final class Point {           // 几十行样板
+    private final int x, y;
+    public Point(int x, int y) { this.x = x; this.y = y; }
+    public int x() { return x; }
+    public int y() { return y; }
+    @Override public boolean equals(Object o) { /* ... */ }
+    @Override public int hashCode() { /* ... */ }
+    @Override public String toString() { /* ... */ }
+}
+
+// after
+if (obj instanceof String s) {       // 条件成立时 s 已转型并绑定
+    System.out.println(s.length());
+}
+record Point(int x, int y) {}        // 一行，自动生成访问器与 equals/hashCode/toString
+```
+
+**原理与坑**：Record 是受限类：隐式 final、字段私有 final、不能继承其他类；紧凑构造器可做校验（`Point { if (x < 0) throw ...; }`）；数组或可变字段仍要防御性拷贝，否则“不可变”只是引用不可变。模式变量 `s` 的作用域仅限条件成立的分支。
+
+> instanceof 模式匹配把判断与转型合并；Record 一行生成不可变数据载体，但容器字段仍需防御性拷贝。
+
+### 2.11 密封类与 Switch 模式匹配（Java 17/21）
+
+**解决什么问题**：开放继承体系下，`instanceof` 链新增子类容易漏改；类型判断与解构代码冗长。
+
+```java
+// before：新增一种 Shape 时，所有 instanceof 链都要跟着改
+int area(Object shape) {
+    if (shape instanceof Circle c) return (int) (Math.PI * c.r() * c.r());
+    if (shape instanceof Rect r) return r.w() * r.h();
+    throw new IllegalArgumentException();
+}
+
+// after：继承关系封闭 + 编译器检查穷尽性
+sealed interface Shape permits Circle, Rect {}
+record Circle(double r) implements Shape {}
+record Rect(int w, int h) implements Shape {}
+
+int area(Shape shape) {
+    return switch (shape) {
+        case Circle c -> (int) (Math.PI * c.r() * c.r());
+        case Rect(int w, int h) -> w * h;   // Record 模式直接解构
+    };                                      // 少一个分支会编译失败
+}
+```
+
+**原理与坑**：`permits` 列出的直接子类必须是 `final`、`sealed` 或 `non-sealed` 之一；匿名类不能作为 permitted 子类。Switch 模式匹配 Java 17 起预览、Java 21 正式，配合 sealed 才有真正的穷尽性收益；仍建议保留 `default` 分支应对未来演化，除非你明确依赖编译器报错。
+
+**面试 30 秒回答：**
+
+> “Sealed 限制谁可以继承，Switch 模式匹配负责按类型解构；两者配合后编译器能检查分支是否穷尽，新增子类时漏改会直接编译失败，适合表达式节点、消息类型这类封闭领域模型。”
+
+### 2.12 虚拟线程（Java 21）
+
+**解决什么问题：**
+
+一个请求一次阻塞 I/O 就占住一个平台线程。平台线程栈大、由 OS 调度，高并发下线程数成为瓶颈，只能靠池化限制并发。
+
+```java
+// before：固定池，阻塞调用会把池占满
+ExecutorService pool = Executors.newFixedThreadPool(200);
+for (int i = 0; i < 10_000; i++) {
+    pool.submit(() -> callRemote());  // 5000 个任务排队，延迟由排队时间决定
+}
+```
+
+**新写法与关键语法：**
+
+```java
+// after：一任务一虚拟线程，无需池化
+try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+    for (int i = 0; i < 10_000; i++) {
+        executor.submit(() -> callRemote());
+    }
+} // try-with-resources 自动关闭并等待任务结束
+
+Thread vThread = Thread.ofVirtual().start(() -> callRemote()); // 单次任务
+vThread.join();
+```
+
+**原理：**
+
+- 平台线程与 OS 线程近似 1:1；虚拟线程由 JVM 以 M:N 方式调度到少量载体线程（carrier thread）上，栈保存在堆中，初始占用很小。
+- 遇到 I/O 阻塞、`Thread.sleep()` 等可挂起点时，虚拟线程从载体线程**卸载（unmount）**，载体线程立即执行其他虚拟线程；阻塞结束后再被调度回来。
+- JDK 21 中在虚拟线程里进入 `synchronized` 代码块/方法可能固定（pin）载体线程，削弱卸载效果；这是版本相关的实现细节，回答时要说明版本。
+
+**收益与代价：**
+
+- 收益：I/O 密集型服务可以用同步阻塞的写法获得高并发吞吐量，不必把代码改成异步回调。
+- 代价：CPU 密集型任务没有收益；数量巨大的线程会放大下游数据库连接池、限流等瓶颈；诊断工具、ThreadLocal 使用习惯都需适配。
+
+**边界与坑：**
+
+- 不要再池化虚拟线程：每次 `submit` 创建新虚拟线程是设计意图，用有界队列或信号量去限制下游并发。
+- 避免把大对象放进 ThreadLocal——百万级线程会放大内存占用；线程池复用场景仍要在任务边界 `remove()`。
+- 虚拟线程不替代超时、熔断和背压；下游慢时它只是“等得起”，不是“不会等”。
+
+**面试 30 秒回答：**
+
+> “虚拟线程是 JVM 调度的轻量线程，阻塞时自动从载体线程卸载，让 I/O 密集场景能用同步写法扛高并发。它不提升 CPU 密集吞吐，也不要池化；JDK 21 还要注意 synchronized 固定载体线程的问题。”
+
+### 2.13 Java 22 及之后：值得关注的新特性（截至 Java 25 LTS）
+
+> 状态列为特性在该版本的落地情况：**正式** / **预览** / **实验**。预览与孵化 API 在不同 JDK 之间可能变化，引用时先说版本与状态；Java 26 等非 LTS 版本未展开，按实际 JD 与官方发布说明补充。
+
+| 版本 | 特性 | 状态 | 一句话解释 | 面试/实战核心考点 |
+| --- | --- | --- | --- | --- |
+| Java 22 | 外部函数与内存 API（FFM） | 正式 | 用纯 Java 调用本地函数、管理堆外内存 | `Linker` / `MethodHandle` / `MemorySegment` / `Arena`；覆盖大部分 JNI 场景，但 JNI 并未被删除 |
+| Java 22 | 未命名变量与模式 `_` | 正式 | 不打算使用的变量或模式组件写成 `_` | 只能声明不能读取；Java 9 起 `_` 已是保留字，不能再当标识符 |
+| Java 22 | Stream Gatherers | 预览 | 允许自定义中间操作，补齐 Stream 中间操作不可扩展的短板 | `gather()` + `Gatherers.windowFixed/windowSliding/fold`；预览特性 |
+| Java 22 | 多文件源码启动 | 正式 | `java Main.java` 时可一并编译同目录多个源文件 | 适合脚本/教学，不等于生产部署方式 |
+| Java 23 起 | 模块导入声明 | 预览 → 25 正式 | `import module java.base;` 一次导入模块导出的包 | 简化模块化代码；仍要理解 `module-info.java` 的 requires/exports |
+| Java 22 起 | 灵活的构造器主体 | 预览 → 25 正式 | `super(...)` 之前可执行不依赖实例状态的语句 | 可做参数校验；`super` 前仍不能访问 `this` 的成员 |
+| Java 23 起 | 原始类型用于模式、`instanceof`、`switch` | 预览 | 直接匹配 `int` / `boolean` 等原始类型 | 减少装箱；注意 `null` 与数值提升；预览特性 |
+| Java 23 | ZGC 分代模式默认 | 正式 | ZGC 默认启用分代收集 | GC 默认值随版本变化，调参前先确认 JDK 版本 |
+| Java 24 | 虚拟线程不再被 `synchronized` 固定 | 正式 | 修复 JDK 21 中虚拟线程进入同步块时固定载体线程的问题 | 回答 pinning 时必须区分 21 与 24+ |
+| Java 24 | Security Manager 永久禁用 | 正式 | 相关类保留，但不再作为可用的沙箱机制 | 不要再把 SecurityManager 当作应用隔离方案 |
+| Java 25 | Scoped Values | 正式 | 在作用域及其子线程中传递不可变上下文 | `ScopedValue.where(...).run/call(...)`；配合虚拟线程与结构化并发，替代部分 ThreadLocal 用法 |
+| Java 25 | 结构化并发 | 第五次预览 | 把一组并发任务当作一个作用域统一取消与收口 | `StructuredTaskScope`；失败传播与子任务取消；预览 API 形态变化快 |
+| Java 25 | 稳定值（Stable Values） | 预览 | 延迟初始化且只赋值一次的不可变持有者 | 兼顾懒加载与不可变语义；与 `final` 字段的差别 |
+| Java 25 | Compact Object Headers / 分代 Shenandoah | 实验 | 压缩对象头、分代式 Shenandoah GC | 实验特性，不写入生产默认配置，需压测验证 |
+
+#### 2.13.1 未命名变量与模式（Java 22 正式）
+
+**解决什么问题**：语法要求声明变量，但有些值根本不需要使用。
+
+```java
+// before：被迫声明无用的变量
+try (Resource r = open(); Resource unused = openAnother()) {
+    use(r);
+}
+switch (shape) {
+    case Circle c -> area(c);
+    case Rect r -> 0;   // r 没有被使用
+}
+
+// after：用 _ 明确表示"我不需要这个值"
+try (Resource r = open(); Resource _ = openAnother()) {
+    use(r);
+}
+switch (shape) {
+    case Circle c -> area(c);
+    case Rect _ -> 0;
+}
+```
+
+**原理与坑**：`_` 是“只声明不绑定”，不能读取；Java 9 起它已是保留关键字，旧代码里名为 `_` 的变量在 9+ 无法编译。它只是可读性工具，不改变异常语义或资源关闭行为。
+
+#### 2.13.2 Stream Gatherers（Java 22 预览）
+
+**解决什么问题**：Stream 的中间操作是固定的，遇到“固定窗口”“滑动窗口”“累计扫描”只能退出流水线手写循环。
+
+```java
+// before：自定义中间逻辑要跳出 Stream
+List<List<Integer>> pairs = new ArrayList<>();
+for (int i = 0; i + 1 < numbers.size(); i += 2) {
+    pairs.add(List.of(numbers.get(i), numbers.get(i + 1)));
+}
+
+// after：自定义中间操作仍可继续串接
+List<List<Integer>> pairs = numbers.stream()
+    .gather(Gatherers.windowFixed(2))
+    .toList();
+```
+
+**原理与坑**：`gather()` 接收 `Gatherer<T, A, R>`，内置 `windowFixed`、`windowSliding`、`fold`、`scan` 等；它出现在中间操作位置，后面还能接 `map`/`filter`。目前是预览特性，API 可能随版本调整，生产使用要固定 JDK 版本。
+
+#### 2.13.3 灵活的构造器主体（Java 22 起预览，25 正式）
+
+```java
+// before：super 之前不能写校验语句，只能用静态辅助方法绕开
+class Child extends Base {
+    Child(String id) {
+        super(validate(id));
+    }
+    private static String validate(String id) {
+        return Objects.requireNonNull(id);
+    }
+}
+
+// after：super 之前可直接做不依赖实例状态的校验
+class Child extends Base {
+    Child(String id) {
+        Objects.requireNonNull(id, "id is required");
+        super(id);
+    }
+}
+```
+
+**原理与坑**：限制的是“在超类构造器完成前访问子类实例状态”——`super` 之前仍不能引用 `this`、实例字段或实例方法，但可以做纯参数计算与校验。它解决了长久以来“校验逻辑要么塞进参数表达式、要么抽静态方法”的可读性问题。
+
+#### 2.13.4 Scoped Values 与结构化并发（Java 25）
+
+**解决什么问题**：请求上下文用 `ThreadLocal` 传递时容易忘记 `remove()`，且普通 `ThreadLocal` 不会自动传播到子线程；一组异步任务的失败、取消和资源收口都要手写。
+
+```java
+// before：ThreadLocal 上下文 + 手动管理线程池与清理
+private static final ThreadLocal<String> REQUEST_ID = new ThreadLocal<>();
+try {
+    REQUEST_ID.set("req-1");
+    // 普通 ThreadLocal 不会自动传到 executor 里的任务
+    Future<User> user = pool.submit(() -> findUser(REQUEST_ID.get()));
+    // 每个任务还要自己处理异常、超时、取消
+} finally {
+    REQUEST_ID.remove();
+}
+
+// after：ScopedValue 绑定作用域，子线程可见，退出自动清理
+static final ScopedValue<String> REQUEST_ID = ScopedValue.newInstance();
+
+Summary summarize(String id) {
+    return REQUEST_ID.where(id).call(() -> {
+        // 示意：StructuredTaskScope 的工厂与 joiner 在预览版本间有调整
+        try (var scope = StructuredTaskScope.open()) {
+            var user = scope.fork(() -> findUser(REQUEST_ID.get()));
+            var orders = scope.fork(() -> findOrders(REQUEST_ID.get()));
+            scope.join();
+            return new Summary(user.get(), orders.get());
+        }
+    });
+}
+```
+
+**原理与坑**：Scoped Value 是不可变的，绑定只在其 `run/call` 作用域内有效，子线程自动继承且退出后无需手工清理；适合请求 ID、当前用户这类只读上下文，不适合需要跨请求长期保存或频繁修改的状态。结构化并发把一组任务变成有明确生命周期的作用域：一个子任务失败可取消其余任务，作用域退出时收口。后者仍是预览 API，答面试时要说明版本与状态。
+
+#### 2.13.5 外部函数与内存 API / FFM（Java 22 正式）
+
+**解决什么问题**：调用本地库要写 JNI 头文件、native 方法声明和胶水代码，堆外内存的生命周期也缺乏统一抽象。
+
+```java
+// 示意：声明本地函数签名后直接在 Java 侧调用
+Linker linker = Linker.nativeLinker();
+MethodHandle strlen = linker.downcallHandle(
+    linker.defaultLookup().find("strlen").orElseThrow(),
+    FunctionDescriptor.of(JAVA_LONG, ADDRESS));
+
+try (Arena arena = Arena.ofConfined()) {
+    MemorySegment text = arena.allocateFrom("java");
+    long len = (long) strlen.invokeExact(text);
+}
+```
+
+**原理与坑**：`Linker` 负责函数签名绑定，`MemorySegment` 表示连续内存区域，`Arena` 决定其生命周期（`ofConfined` 限当前线程，`ofShared` 可跨线程）。越界访问会抛出异常而不是破坏内存，但本地代码本身的错误仍不受 JVM 保护；FFM 覆盖大部分 JNI 场景，并不表示 JNI 已被移除。
+
+#### 2.13.6 简洁源文件与模块导入声明（Java 25 正式）
+
+```java
+// before
+public class Hello {
+    public static void main(String[] args) {
+        System.out.println("hi");
+    }
+}
+
+// after：隐式声明类 + 实例 main 方法
+void main() {
+    System.out.println("hi");
+}
+
+// 模块导入声明：一次获得 java.base 导出的所有包
+import module java.base;
+```
+
+**原理与坑**：这两项主要降低教学、脚本和小型工具的入门成本；`java Hello.java` 可直接运行。生产代码仍建议显式 `import` 和明确的类声明，避免“隐式”带来的可读性与工具链兼容问题。
+
+**面试 30 秒回答：**
+
+> “按 LTS 节点 8/11/17/21/25 回答主线。22~24 重点说影响升级的变化：强封装、SecurityManager 禁用、GC 默认值变化、虚拟线程 pinning 修复；25 重点说 ScopedValue 正式与结构化并发预览。预览和实验特性先说明状态，不要当成稳定 API。”
+
+### 2.14 特性速查索引
+
+| 特性 | 展开位置 |
+| --- | --- |
+| Lambda、方法引用、函数式接口 | 2.1 语法简化 |
+| Stream API | 2.2 数据处理 |
+| Optional | 2.3 Optional |
+| CompletableFuture | 2.4 异步任务编排 |
+| 接口默认/静态方法、集合工厂、SequencedCollection | 2.5 接口与集合演进 |
+| 新日期时间 API | 2.6 日期时间 |
+| 模块化 JPMS | 2.7 模块化 |
+| `var`、HTTP Client、字符串增强 | 2.8 语法与 IO 增强 |
+| Switch 表达式、文本块 | 2.9 Switch 与文本块 |
+| instanceof 模式匹配、Record | 2.10 类型判断与数据载体 |
+| 密封类、Switch 模式匹配 | 2.11 类型建模 |
+| 虚拟线程 | 2.12 虚拟线程；另见三、2 线程实现对比 |
+| Java 22+（FFM、Scoped Values、结构化并发等） | 2.13 Java 22 及之后 |
+
+## 三、多线程与并发（重点）
+
+### 1. 线程基础与中断
+
+- 进程是资源分配和隔离的基本单位之一；线程是进程内执行流，共享进程资源但有自己的栈和程序计数器。
+- `Runnable` 不返回结果；`Callable<V>` 可返回结果并抛出受检异常；`Future` 可查询/等待结果；`CompletableFuture` 支持异步组合。
+- `sleep()` 暂停当前线程但不释放已持有的监视器；`wait()` 必须持有对象监视器，等待时释放该监视器并在被唤醒后重新竞争。
+- `wait/notify` 必须配合条件循环使用，因为可能虚假唤醒，而且通知不等于条件已经满足。
+
+```java
+synchronized (lock) {
+    while (!condition) {
+        lock.wait();
+    }
+    // 条件满足后继续
+}
+```
+
+- 中断是协作式取消，不是强制杀死线程。阻塞方法可能抛出 `InterruptedException` 并清除中断标记；若当前层无法处理取消，应恢复标记后继续向上传递。
+
+```java
+try {
+    queue.take();
+} catch (InterruptedException e) {
+    Thread.currentThread().interrupt();
+    return;
+}
+```
+
+### 2. 实现方式及核心差异
+
+> 五种方式不是并列关系：`Thread/Runnable/Callable` 定义**任务**，线程池和虚拟线程决定**谁来执行任务**。先讲差异，再讲什么时候用哪种。
+
+| 方式 | 任务与执行者 | 返回值/异常 | 适用场景 | 关键限制 |
+| --- | --- | --- | --- | --- |
+| 继承 `Thread` | 任务和线程绑定在子类里 | 无返回值，`run()` 不能抛受检异常 | 演示或一次性简单任务 | 继承了 Thread 就不能再继承其他类 |
+| 实现 `Runnable` | 任务与执行者解耦 | 无返回值，`run()` 不能抛受检异常 | 最通用的任务定义方式 | 要结果得另存共享变量 |
+| 实现 `Callable` | 任务与执行者解耦，交给 `FutureTask` 或线程池执行 | 有返回值，`call()` 可抛受检异常 | 需要结果或异常传播 | `get()` 会阻塞调用线程 |
+| 线程池 `ExecutorService` | 复用一组工作线程执行提交的任务 | 取决于提交 Runnable 还是 Callable | 生产环境的默认选择 | 必须合理配置参数、监控并关闭 |
+| 虚拟线程（Java 21） | 一任务一虚拟线程，JVM 调度到载体线程 | 同 Runnable/Callable | I/O 密集型高并发 | 不提升 CPU 密集吞吐，不宜池化 |
+
+**选择顺序**：日常业务用线程池提交 `Runnable`/`Callable`；需要结果用 `Callable`/`Future`；Java 21+ 且瓶颈是阻塞 I/O 时用虚拟线程执行器；继承 `Thread` 只在演示或确实需要定制线程行为时使用。
+
+- 继承 Thread 类
+  `特点`：简单粗暴，但受限于 Java 的单继承机制。
+  `差异点`：直接重写 run() 方法。无返回值，不能抛出受检异常。因为已经继承了 Thread，无法再继承其他类。
+
+  ```java
+    class MyThread extends Thread {
+        @Override
+        public void run() {
+            System.out.println(“方式1：继承Thread，当前线程：” + Thread.currentThread().getName());
+        }
+    }
+  ```
+
+  ```java
+    // 启动方式
+    public class Test {
+        public static void main(String[] args) {
+            new MyThread().start();
+        }
+    }
+  ```
+
+- 实现 Runnable 接口
+  `特点`：最常用，解耦了“线程”与“任务”，推荐使用。
+  `差异点`：规避了单继承限制。将`任务（Runnable）`和`执行者（Thread）`分离。无返回值，不能抛出受检异常。
+
+  ```java
+    class MyRunnable implements Runnable {
+        @Override
+        public void run() {
+            System.out.println(“方式2：实现Runnable，当前线程：” + Thread.currentThread().getName());
+        }
+    }
+  ```
+
+  ```java
+    // 启动方式
+    public class Test {
+        public static void main(String[] args) {
+            // 任务交给线程去执行
+            new Thread(new MyRunnable()).start();
+        }
+    }
+  ```
+
+- 实现 Callable 接口（配合 FutureTask）
+  `特点`：能拿到返回结果，能抛异常，这是与 Runnable 最大的区别。
+  `差异点`：有返回值（通过泛型指定），允许抛出受检异常。必须包装进 `FutureTask` 才能交给 Thread 启动。`futureTask.get()` 会阻塞主线程直到拿到结果。
+
+  ```java
+    import java.util.concurrent.Callable;
+    import java.util.concurrent.FutureTask;
+
+    class MyCallable implements Callable<String> {
+        @Override
+        public String call() throws Exception { // 允许抛出异常
+            return “方式3：Callable执行完毕，返回结果！”;
+        }
+    }
+
+    // 启动方式
+    public class Test {
+        public static void main(String[] args) throws Exception {
+            FutureTask<String> futureTask = new FutureTask<>(new MyCallable());
+            new Thread(futureTask).start();
+
+            // 阻塞获取返回值
+            System.out.println(futureTask.get());
+        }
+    }
+  ```
+
+- 使用线程池 (ExecutorService)
+  `特点`：线程池管理线程，提供线程复用，避免频繁创建销毁线程。
+  `差异点`：线程复用。不需要手动 `new Thread().start()`，而是把任务丢给池子。池子里的线程执行完任务后不会销毁，而是回到池中等待下一个任务。
+
+  ```java
+    import java.util.concurrent.ExecutorService;
+    import java.util.concurrent.Executors;
+    import java.util.concurrent.ThreadPoolExecutor;
+
+    public class Test {
+        public static void main(String[] args) {
+            // 实际开发中建议手动 new ThreadPoolExecutor (7大参数)，这里为了演示用工具类
+            ExecutorService pool = Executors.newFixedThreadPool(2);
+
+            // 提交 Runnable 任务
+            pool.submit(new MyRunnable());
+
+            // 提交 Callable 任务
+            pool.submit(new MyCallable());
+
+            pool.shutdown(); // 关闭线程池
+        }
+    }
+  ```
+
+- 虚拟线程（Java 21 正式，Java 19 预览）
+  `特点`：仍然是 `Thread`，但由 JVM 调度而不是直接绑定一个操作系统线程，因此 API 与平台线程基本一致，迁移成本低。
+    - 极度轻量：平台线程（传统线程）默认栈大小通常为 1MB，创建几千个就可能导致 OOM；虚拟线程的栈存储在堆内存中，初始只有几百字节，单机可创建百万级。
+
+    - JVM 调度：传统线程由操作系统调度（近似 1:1 模型），上下文切换成本高；虚拟线程由 JVM 调度（M:N 模型），把大量虚拟线程映射到少量载体线程（Carrier Thread）上。
+
+    - 遇阻塞自动让出（Unmount）：虚拟线程遇到 I/O 阻塞或 `Thread.sleep()` 时，JVM 会把它从载体线程上卸载（状态存入堆内存），载体线程转去执行其他虚拟线程，从而提高载体线程利用率。
+
+  ```java
+    import java.util.concurrent.Executors;
+    import java.util.concurrent.ExecutorService;
+
+    public class TestVirtualThread {
+        public static void main(String[] args) throws InterruptedException {
+            // 方式一：直接启动（适合单次任务）
+            Thread vThread = Thread.ofVirtual().start(() -> {
+                System.out.println(“虚拟线程，当前线程：” + Thread.currentThread());
+            });
+            vThread.join();
+
+            // 方式二：使用专属执行器（适合批量任务，企业级推荐）
+            // 注意：这里的 ExecutorService 每次 submit 都会 new 一个虚拟线程，没有池化概念
+            try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+                for (int i = 0; i < 10_000; i++) {
+                    executor.submit(() -> {
+                        // 模拟 I/O 阻塞操作（如查数据库、RPC调用）
+                        try { Thread.sleep(1000); } catch (InterruptedException e) {}
+                        return “任务完成”;
+                    });
+                }
+            } // try-with-resources 自动关闭并等待所有任务结束
+        }
+    }
+  ```
+
+
+### 3. JMM、可见性与锁
+
+#### JMM 是什么
+
+**JMM（Java Memory Model，Java 内存模型）是 Java 规范中描述多线程如何读写共享变量、以及一个线程的写入何时对另一个线程可见的抽象规则。**它不是 JVM 堆/栈等内存区域图，也不是某一种 CPU 缓存的具体实现。
+
+为了提升性能，编译器和处理器可能重排指令，处理器也可能通过缓存或寄存器保存数据。只看单线程时，这些优化通常不改变程序结果；多线程若没有正确的同步关系，就可能观察到旧值或不符合直觉的执行顺序。JMM 规定哪些重排仍合法，以及哪些同步操作能建立线程间的保证。
+
+线程间共享变量包括实例字段、静态字段和数组元素；局部变量通常属于各自线程的栈帧，不会天然被其他线程共享。
+
+#### 并发的三个核心问题
+
+| 问题 | 含义 | 常见例子 |
+| --- | --- | --- |
+| **原子性** | 一个操作作为整体执行，不会只完成一部分并与其他线程交错 | `count++` 实际包含读、加一、写，可能丢失更新 |
+| **可见性** | 一个线程写入的结果，能按规定被其他线程观察到 | 线程 A 将 `ready` 设为 `true`，线程 B 仍可能读到旧值 |
+| **有序性** | 操作之间的顺序满足程序和内存模型规定 | 发布对象时，另一线程不能在对象初始化完成前观察到不完整状态 |
+
+三者相互关联但不是一回事：例如，`volatile` 能提供特定的可见性和有序性保证，却不会把 `count++` 变成原子操作；互斥锁则可以保护一段复合操作，并提供可见性。
+
+#### happens-before：判断线程间保证的规则
+
+`happens-before`（先行发生）是判断可见性与顺序保证的规则，不等同于“现实时间上先发生”。若操作 A happens-before 操作 B，则 A 的结果对 B 可见，且 A 的执行顺序对 B 有保证。常见关系：
+
+- **程序次序规则**：同一线程中，按程序顺序靠前的操作 happens-before 后续操作。
+- **监视器锁规则**：对同一把锁的 `unlock` happens-before 后续的 `lock`。
+- **`volatile` 规则**：对某个 `volatile` 字段的写 happens-before 后续对该字段的读。
+- **线程启动/结束规则**：调用 `Thread.start()` happens-before 新线程中的操作；线程中的操作 happens-before 另一个线程成功检测到它结束（例如 `join()` 返回）。
+- **传递性**：若 A happens-before B，且 B happens-before C，则 A happens-before C。
+
+```mermaid
+flowchart LR
+    A[线程 A：写入共享数据] --> B[同步动作：解锁 / volatile 写]
+    B --> C[同步动作：同锁加锁 / volatile 读]
+    C --> D[线程 B：读取共享数据]
+    B -.建立 happens-before.-> D
+```
+
+没有 happens-before 关系时，不能仅凭代码行的书写顺序推断另一个线程一定能看到写入。
+
+#### 原子性：为什么 `count++` 不安全
+
+`count++` 不是单个不可分割的操作，概念上可拆成：
+
+1. 从内存读取 `count`；
+2. 在当前线程计算 `count + 1`；
+3. 把结果写回 `count`。
+
+两个线程可能同时读到 0，各自算出 1 并写回，最终结果为 1 而不是 2。这叫**丢失更新**。声明成 `volatile` 只能让读写可见，不能把这三步合成一个原子操作。
+
+```java
+class Counter {
+    private volatile int count;
+
+    void increment() {
+        count++; // 仍然不是线程安全的复合操作
+    }
+
+    synchronized void incrementSafely() {
+        count++;
+    }
+}
+```
+
+若只需要独立的原子计数，可使用 `AtomicInteger`；若要让多个字段或多步业务判断保持整体一致，通常需要用同一把锁保护整个临界区，或在数据库层用事务/条件更新。
+
+#### `volatile`：可见性和有序性，不提供互斥
+
+- 对 `volatile` 字段的写入对之后读取该字段的线程可见，并具有相应的内存顺序保证。
+- 对单个状态标志的读写很合适，例如停止标志；多个线程仍可能同时执行后续逻辑，所以它不保证“只执行一次”。
+- 不适合保护依赖多个变量的一致性，也不适合直接解决 `count++` 等读-改-写竞争。
+
+```java
+class Worker {
+    private volatile boolean running = true;
+
+    void stop() {
+        running = false;
+    }
+
+    void runLoop() {
+        while (running) {
+            doWork();
+        }
+    }
+}
+```
+
+#### 锁：互斥、可见性与临界区
+
+**临界区**是访问共享可变状态、必须保持一致的一段代码。锁通过互斥让同一时刻至多一个线程进入受保护的临界区；线程释放锁后，之后取得**同一把锁**的线程可以看到之前在锁内完成的写入。关键不是“加了锁就安全”，而是所有相关读写都遵守同一把锁的约定。
+
+##### 锁对象是什么
+
+在 Java 中，锁对象是用来标识“哪些线程要互斥”的对象身份。对象的字段内容通常不重要，重要的是所有竞争同一份共享状态的代码都锁住**同一个对象实例**。两个内容相同但身份不同的对象，是两把不同的锁。
+
+| 锁的写法 | 实际锁对象 | 常见用途 | 注意事项 |
+| --- | --- | --- | --- |
+| `synchronized` 实例方法 | `this` | 保护当前实例的状态；同一实例上的同步方法互斥 | 不同实例有不同的锁；锁范围可能比需要的更大 |
+| `synchronized (this)` | 当前对象 | 在方法内只保护一小段访问实例状态的代码 | 外部若也能拿到该对象，可能意外竞争或造成死锁 |
+| `static synchronized` 方法 | 当前类对应的 `Class` 对象 | 保护静态共享状态；协调所有实例 | 同一 ClassLoader 下所有实例共用这把类锁 |
+| `synchronized (SomeClass.class)` | 指定类的 `Class` 对象 | 显式保护类级共享状态 | 与该类的 `static synchronized` 方法互斥 |
+| `synchronized (privateLock)` | 私有专用对象 | 精确保护一组字段，避免暴露锁本身 | `privateLock` 必须是稳定对象，不能每次调用时重新创建或更换 |
+
+```java
+class Account {
+    private final Object balanceLock = new Object();
+    private final Object nameLock = new Object();
+    private long balanceInCents;
+    private String displayName;
+
+    void deposit(long cents) {
+        if (cents <= 0) throw new IllegalArgumentException("金额必须为正数");
+        synchronized (balanceLock) {
+            balanceInCents += cents;
+        }
+    }
+
+    long balance() {
+        synchronized (balanceLock) {
+            return balanceInCents;
+        }
+    }
+
+    void rename(String name) {
+        // 独立状态使用独立锁，避免与余额更新互相阻塞
+        synchronized (nameLock) {
+            displayName = name;
+        }
+    }
+}
+```
+
+使用私有锁对象可以限制锁的可见范围；只有访问 `balanceInCents` 的代码都遵守 `balanceLock` 约定，保护才完整。示例用另一把锁保护独立的 `displayName` 状态，避免无关操作竞争；如果多个字段必须共同满足不变量，则应由同一把锁保护它们的读写。
+
+避免使用字符串常量、可变集合或公开对象作为内部锁：字符串可能被驻留并与别处共享，公开对象可被外部代码同步，增加不可控竞争和死锁风险。也不要这样写：
+
+```java
+void unsafe() {
+    synchronized (new Object()) {
+        // 每次调用都创建新锁，多个线程之间完全无法互斥
+    }
+}
+```
+
+```java
+class SafeCounter {
+    private int count;
+
+    synchronized void increment() {
+        count++;
+    }
+
+    synchronized int get() {
+        return count;
+    }
+}
+```
+
+- 实例同步方法等价于在方法体上使用 `synchronized (this)`；静态同步方法等价于锁住声明类的 `Class` 对象。
+- `synchronized` 可重入：同一线程持有锁时可以再次进入同一把锁保护的代码。
+- 锁住越多代码、持有越久，竞争和吞吐损失通常越大。避免在锁内执行慢速 I/O、远程调用、等待用户输入或不受控的回调。
+- 锁只能保护遵守同一同步约定的线程；它不会自动保护绕过该锁的访问。
+
+##### 锁的底层拼图：Monitor、AQS、CAS、自旋
+
+核心公式：
+
+- `synchronized` = 对象头 + Monitor +（轻量级锁阶段用到 CAS 与自旋）
+- `ReentrantLock` = AQS +（底层靠 CAS 修改 `state`）
+
+| 概念 | 本质 | 属于谁 | 解决问题 |
+| --- | --- | --- | --- |
+| `synchronized` | 完整锁（关键字） | JVM | 线程互斥，自动管理 |
+| Monitor | 同步机制（管程） | `synchronized` 底层 | 管理锁持有者与阻塞队列 |
+| `ReentrantLock` | 完整锁（类） | JDK JUC | 线程互斥，灵活控制 |
+| AQS | 同步器框架 | `ReentrantLock` 地基 | `state` + 双向队列管理排队 |
+| CAS | 原子操作（CPU 指令） | 共用底层工具 | 无锁安全修改内存值 |
+| 自旋锁 | 等待策略 | 一种思想/手段 | 避免线程睡眠的上下文切换 |
+
+分三层理解：**门面层**（`synchronized`/`ReentrantLock`）→ **核心引擎层**（Monitor/AQS）→ **底层砖块层**（CAS、自旋）。面试不要把这些概念混成一句“都是锁”。
+
+
+
+#### `synchronized` 与 `ReentrantLock`
+
+两者都可实现互斥和可见性，也都可重入。通常先使用 `synchronized`，因为代码简单且退出同步块会自动释放锁；只有确实需要显式锁的扩展能力时再选 `ReentrantLock`。
+
+```java
+class Inventory {
+    private int stock;
+    private final ReentrantLock lock = new ReentrantLock();
+
+    boolean reserve() {
+        lock.lock();
+        try {
+            if (stock == 0) return false;
+            stock--;
+            return true;
+        } finally {
+            lock.unlock();
+        }
+    }
+}
+```
+
+`ReentrantLock` 常用 API 与适用场景：
+
+- `lock()`：等待直到取得锁。无论正常返回还是抛出异常，都要在 `finally` 中 `unlock()`。
+- `lockInterruptibly()`：等待过程中可响应中断，适合需要取消等待的任务。
+- `tryLock()`：立即尝试获取，失败时不等待；可用来避免无限等待或构建可回退流程。
+- `tryLock(timeout, unit)`：最多等待指定时间，超时后由业务决定重试、返回繁忙或降级。
+- `newCondition()`：为同一把锁创建条件队列；`await()` 会释放锁并等待，`signal()` / `signalAll()` 唤醒等待者。条件检查仍必须放在 `while` 循环中。
+
+```java
+class TimedUpdater {
+    private final ReentrantLock lock = new ReentrantLock();
+
+    boolean updateWithTimeout() throws InterruptedException {
+        if (!lock.tryLock(100, TimeUnit.MILLISECONDS)) {
+            return false; // 超时后由调用方决定重试或返回繁忙
+        }
+        try {
+            updateSharedState();
+            return true;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private void updateSharedState() {
+        // 更新受 lock 保护的状态
+    }
+}
+```
+
+| 对比点 | `synchronized` | `ReentrantLock` |
+| --- | --- | --- |
+| 释放锁 | 离开同步块时自动释放 | 显式释放，必须放在 `finally` |
+| 等待控制 | 进入时等待，不能直接指定超时 | 支持可中断获取、立即尝试和限时等待 |
+| 条件队列 | 通过对象监视器的 `wait/notify`，通常一个等待集 | 可创建多个 `Condition`，按条件分别等待/唤醒 |
+| 公平策略 | 不提供公平获取保证 | 可选择公平策略；公平不等于更高吞吐 |
+| 建议 | 简单互斥、代码块保护的默认选择 | 需要超时、中断、多个条件队列等能力时使用 |
+
+**重入机制**：同一线程持有锁后再次获取同一把锁可以直接成功。`synchronized` 靠 `ObjectMonitor` 的 `recursions` 计数，`ReentrantLock` 靠 AQS 的 `state` 计数。
+
+```java
+final ReentrantLock lock = new ReentrantLock();
+
+void outer() {
+    lock.lock();
+    try {
+        System.out.println(lock.getHoldCount()); // 1
+        inner();
+    } finally {
+        lock.unlock();
+    }
+}
+
+void inner() {
+    lock.lock();
+    try {
+        System.out.println(lock.getHoldCount()); // 2
+    } finally {
+        lock.unlock();
+    }
+}
+```
+
+不要只因为 `ReentrantLock` 看起来“更高级”就替换 `synchronized`。公平锁通常会牺牲吞吐；无论使用哪种锁，都要设计锁顺序、缩短持锁时间，并避免在锁内调用未知代码。
+
+不要只因为 `ReentrantLock` 看起来“更高级”就替换 `synchronized`。公平锁通常会牺牲吞吐；无论使用哪种锁，都要设计锁顺序、缩短持锁时间，并避免在锁内调用未知代码。
+
+#### CAS、原子类与选择方式
+
+- **CAS（Compare-And-Set）**尝试“只有当前值仍等于预期值时才更新”。`AtomicInteger` 等类基于 CAS 提供单变量原子操作，避免显式互斥锁。
+- CAS 失败时常需重试；高竞争下反复重试会消耗 CPU。它适合逻辑简单、冲突可控的单变量更新，不适合天然跨多个字段的整体不变量。
+- **ABA 问题**：值从 A 改为 B 又改回 A，CAS 只比较当前值会误以为没有变化。需要识别变化历史时可使用版本戳，例如 `AtomicStampedReference`。
+- 选择思路：简单单变量计数用原子类；多字段或多步约束用锁/事务；只发布一个可独立读写的状态标志可考虑 `volatile`。
+
+**悲观锁与乐观锁**是策略层分类，CAS 只是实现工具：
+
+| 特性 | 悲观锁 | 乐观锁 |
+| --- | --- | --- |
+| 核心思想 | 冲突一定会发生 | 冲突很少发生 |
+| 抢不到时 | 排队阻塞挂起 | 循环重试自旋 |
+| CPU 消耗 | 阻塞时不消耗 | 自旋时持续消耗 |
+| 底层机制 | Monitor 或 AQS 队列 | 纯 CAS 指令 |
+| 典型代表 | `synchronized`、`ReentrantLock` | `AtomicInteger`、数据库 `version` |
+
+`ReentrantLock` 是**用 CAS 工具实现的悲观锁策略**；`AtomicInteger` 才是 Java 中乐观锁的典型代表。
+
+- 选择思路：简单单变量计数用原子类；多字段或多步约束用锁/事务；只发布一个可独立读写的状态标志可考虑 `volatile`。
+
+#### 自旋锁：短暂竞争时用 CAS 重试
+
+自旋锁在获取不到锁时不挂起线程，而是在 CPU 上反复检查/尝试获取。它避免了线程挂起和唤醒的调度开销，但等待线程会持续消耗 CPU。适合**预计持锁时间非常短、竞争较低、线程不会长时间被操作系统挂起**的低层场景；普通业务代码中的临界区可能包含阻塞、I/O 或较长计算，此时自旋容易让 CPU 空转，通常应使用 `synchronized`、`ReentrantLock` 或并发容器。
+
+以下是用于理解原理的简化实现，不建议直接作为通用生产锁：
+
+```java
+class SimpleSpinLock {
+    private final AtomicBoolean held = new AtomicBoolean();
+
+    void lock() {
+        while (!held.compareAndSet(false, true)) {
+            Thread.onSpinWait(); // 提示运行时当前线程正在自旋，JDK 9+
+        }
+    }
+
+    void unlock() {
+        held.set(false);
+    }
+}
+```
+
+这个最小实现依赖正确的所有权纪律：只能由持有者释放，临界区异常退出时也必须解锁。真实锁还要考虑重入、公平性、中断、等待策略、线程调度、内存语义和错误使用防护；手写自旋锁很容易遗漏这些保证。
+
+#### DCL：双重检查锁定的单例
+
+DCL（Double-Checked Locking）用于懒加载单例：常见目标是初始化完成后读取实例不必每次都进入同步块。它有双重检查：先在锁外检查，进入锁后再检查一次，避免多个线程重复创建。
+
+```java
+public final class Config {
+    private static volatile Config instance;
+
+    private Config() {}
+
+    public static Config getInstance() {
+        Config local = instance;
+        if (local == null) {
+            synchronized (Config.class) {
+                local = instance;
+                if (local == null) {
+                    local = new Config();
+                    instance = local;
+                }
+            }
+        }
+        return local;
+    }
+}
+```
+
+`volatile` 不能省略：对象创建包含分配内存、初始化对象、发布引用等步骤；若发布过程发生不允许的重排，其他线程可能先看到非空引用，却读到尚未正确初始化的状态。`volatile` 为实例引用的发布/读取提供所需的可见性和顺序保证；内层检查则保证多个并发首次调用只创建一个实例。
+
+若没有必须懒加载的要求，优先使用更简单的静态内部类 Holder 或枚举单例。DCL 的目的不是“所有单例都必须这么写”，而是在特定的懒加载需求下兼顾初始化安全与后续读取开销。
+
+**DCL 不限于单例**：它本质是“多线程环境下对共享资源做延迟初始化”的并发优化，只要“先判断为空 → 加锁 → 再判断为空 → 初始化”这个模式成立即可。
+
+```java
+public class UserService {
+    private volatile UserCache userCache;
+
+    public UserCache getCache() {
+        if (userCache == null) {
+            synchronized (this) {
+                if (userCache == null) {
+                    userCache = new UserCache();
+                }
+            }
+        }
+        return userCache;
+    }
+}
+```
+
+关键仍然是：被延迟初始化的引用必须加 `volatile`，防止“发布引用”被重排到“初始化完成”之前。
+
+若没有必须懒加载的要求，优先使用更简单的静态内部类 Holder 或枚举单例。DCL 的目的不是“所有单例都必须这么写”，而是在特定的懒加载需求下兼顾初始化安全与后续读取开销。
+
+#### 锁优化与面试边界
+
+锁粗化、锁消除、自旋策略、锁状态转换属于 JVM 的实现与优化细节，可能随 JDK 版本改变。面试回答优先讲清楚 Java 层面的互斥与内存可见性保证，不要把某一版本的“偏向锁/轻量锁升级流程”当作 JMM 规则。
+
+#### `ThreadLocal` 与锁的区别
+
+`ThreadLocal<T>` 让每个线程各自保存一份变量副本：同一个 `ThreadLocal` 在不同线程读取/写入的是各自的值。它适合在线程内传递请求 ID、用户上下文、事务上下文等，不需要多个线程竞争同一份可变状态；它**不是锁**，也不能协调跨线程更新。
+
+常见方法：
+
+- `set(value)`：设置当前线程对应的值。
+- `get()`：读取当前线程的值；尚未设置时，可能调用 `initialValue()` 初始化。
+- `withInitial(supplier)`：创建带有延迟初始值的 ThreadLocal。
+- `remove()`：清除当前线程的值。在线程池工作线程会复用的场景中，通常必须在任务边界的 `finally` 中调用。
+
+```java
+private static final ThreadLocal<String> REQUEST_ID =
+    ThreadLocal.withInitial(() -> "unknown");
+
+void handle(String requestId) {
+    try {
+        REQUEST_ID.set(requestId);
+        serviceCall();
+    } finally {
+        REQUEST_ID.remove();
+    }
+}
+
+void serviceCall() {
+    log.info("requestId={}", REQUEST_ID.get());
+}
+```
+
+线程池不会在任务结束时自动清理 ThreadLocal。若不 `remove()`，后续任务可能读到上一个任务留下的上下文；长生命周期线程还可能让值对象长期滞留。`ThreadLocalMap` 的 key 使用弱引用，但 value 是强引用，不能把弱 key 误解为“value 会马上自动清掉”。
+
+适用边界：异步切换线程后，普通 `ThreadLocal` 值不会自动跟随；跨线程传递应显式放入任务上下文或使用框架提供且配置正确的上下文传播方案。不要用 ThreadLocal 替代方法参数来隐藏复杂依赖，也不要存放大对象或忘记清理。
+
+- 典型场景：跨层传递登录用户上下文、给遗留 `SimpleDateFormat` 做线程隔离、链路追踪的 Trace ID。
+- 声明方式建议 `private static final`，避免重复创建 key 造成条目散落。
+- JDK 21 关联的虚拟线程数量巨大，ThreadLocal 里的值可能整体放大内存；只读请求上下文可以考虑用 Java 25 的 ScopedValue 作为替代方向。
+
+适用边界：异步切换线程后，普通 `ThreadLocal` 值不会自动跟随；跨线程传递应显式放入任务上下文或使用框架提供且配置正确的上下文传播方案。不要用 ThreadLocal 替代方法参数来隐藏复杂依赖，也不要存放大对象或忘记清理。
+
+```java
+try {
+    requestContext.set(context);
+    handleRequest();
+} finally {
+    requestContext.remove();
+}
+```
+
+### 4. 线程池
+
+#### 参数与任务提交流程
+
+`ThreadPoolExecutor` 关键参数：
+
+1. 线程数未达到 `corePoolSize`：优先创建核心线程执行任务。
+2. 达到核心线程数后：优先尝试放入工作队列。
+3. 队列已满且线程数未达到 `maximumPoolSize`：创建非核心线程。
+4. 队列和线程都达到上限：执行拒绝策略。
+
+```mermaid
+flowchart TD
+    A[提交任务] --> B{线程数小于 corePoolSize?}
+    B -- 是 --> C[创建核心线程执行]
+    B -- 否 --> D{工作队列能否接收?}
+    D -- 是 --> E[任务进入队列等待]
+    E --> F[工作线程取出并执行]
+    D -- 否 --> G{线程数小于 maximumPoolSize?}
+    G -- 是 --> H[创建非核心线程执行]
+    G -- 否 --> I[执行拒绝策略]
+```
+
+- 有界队列有助于限制内存和积压；无界队列可能持续堆积任务，使最大线程数形同虚设。
+- 常见拒绝策略：抛出异常、由提交者执行、丢弃任务、丢弃最旧任务。选择时需符合业务语义；关键任务不能静默丢弃。
+- 线程工厂应设置可识别的线程名。线程池应有明确生命周期、监控和关闭策略。
+- 线程数没有通用固定值。CPU 密集任务通常从 CPU 核数附近开始压测；I/O 密集任务可结合等待时间、CPU 时间和目标延迟估算，并通过负载测试验证。
+
+```java
+AtomicInteger threadId = new AtomicInteger();
+ExecutorService pool = new ThreadPoolExecutor(
+    8, 16, 60, TimeUnit.SECONDS,
+    new ArrayBlockingQueue<>(500),
+    runnable -> new Thread(runnable, "order-worker-" + threadId.incrementAndGet()),
+    new ThreadPoolExecutor.AbortPolicy()
+);
+
+try {
+    pool.submit(() -> processOrder());
+} finally {
+    pool.shutdown();
+}
+```
+
+> 上例展示参数含义；实际服务通常由 Spring 管理线程池 Bean，不应在每次请求中创建并关闭线程池。线程工厂 API 需匹配项目 JDK 版本。
+
+#### 常见线程池与工程实践
+
+| 类型 | 特点 | 风险 |
+| --- | --- | --- |
+| `FixedThreadPool` | 固定核心线程数，无界队列 | 任务堆积可能导致 OOM |
+| `CachedThreadPool` | 线程数近乎无上限 | 高并发下创建过多线程 |
+| `SingleThreadExecutor` | 单线程顺序执行 | 无界队列同样有堆积风险 |
+| `ScheduledThreadPool` | 定时/周期任务 | 周期任务异常会取消后续执行 |
+| `WorkStealingPool` | 工作窃取，适合分治任务 | 执行顺序不保证 |
+
+- 生产建议手动 `new ThreadPoolExecutor`，使用有界队列、明确线程名、拒绝策略与监控；`Executors` 的工厂方法仅适合演示。
+- 动态线程池：DynamicTp、Hippo4j 可把参数放到配置中心热更新；Spring 用 `ThreadPoolTaskExecutor`，还有 Hutool `ExecutorBuilder`、Guava `MoreExecutors` 等封装。
+- 线程数估算（起点，不是定值）：
+  - 平台线程通用 rough 值：线程数 ≈ QPS × 单任务耗时（秒）。
+  - CPU 密集：CPU 核心数 + 1。
+  - I/O 密集：核心数 × (1 + 平均等待时间 / 平均计算时间)。
+  - 虚拟线程不池化，用 `Executors.newVirtualThreadPerTaskExecutor()`；下游容量仍需 Semaphore 等限制。
+
+> 上例展示参数含义；实际服务通常由 Spring 管理线程池 Bean，不应在每次请求中创建并关闭线程池。线程工厂 API 需匹配项目 JDK 版本。
+
+#### 并发工具与异步编排
+
+- `CountDownLatch`：一个或多个线程等待计数归零，通常一次性使用。
+- `CyclicBarrier`：一组线程彼此等待到达屏障，可重复使用。
+- `Semaphore`：控制同时进入某段资源的许可数，适合并发量限制。
+- `BlockingQueue`：在生产者和消费者之间安全传递任务，队列满/空时可阻塞。
+- `CompletableFuture` 的 `thenApply` 转换结果，`thenCompose` 扁平化异步链，`allOf` 等待多个任务；阻塞式 `.get()` 会占用调用线程。
+- 应为异步工作显式指定线程池，区分 CPU、I/O 和请求线程；为超时、异常、取消和上下文传递设计清晰策略。
+
+```java
+CompletableFuture<User> userFuture =
+    CompletableFuture.supplyAsync(() -> userService.find(userId), ioPool);
+CompletableFuture<List<Order>> orderFuture =
+    CompletableFuture.supplyAsync(() -> orderService.list(userId), ioPool);
+
+CompletableFuture<UserSummary> summary =
+    userFuture.thenCombine(orderFuture, UserSummary::new)
+              .orTimeout(2, TimeUnit.SECONDS)
+              .exceptionally(error -> fallbackSummary());
+```
+
+### 5. 高频并发场景
+
+> 回答顺序固定为：**现象 → 根因 → 单进程内做法 → 多实例做法 → 验证手段**。谈到“只执行一次”和“限流”时，先确认部署实例数，否则方案通常不成立。
+
+#### 死锁
+
+- 现象：线程集体阻塞、接口整体变慢或卡死；`jstack` / JFR 可见 `Found one Java-level deadlock` 或互相等待的锁链。
+- 根因：多个线程以不同顺序获取同一组锁，且持锁期间等待对方释放。
+- 处理：固定全局加锁顺序；缩小临界区，避免持锁做远程调用；用 `tryLock(timeout)` 让等待可退出并回退。发生后先用线程转储确认锁与持有者，再改代码。
+
+**四个必要条件**：互斥、占有且等待、不可剥夺、循环等待。破坏其中任意一个即可预防死锁，最常用的是固定加锁顺序与限时获取。
+
+```java
+// 反向加锁示例：两个线程分别先锁 A 和先锁 B，极易形成死锁
+void transfer(Account from, Account to) {
+    synchronized (from) {
+        synchronized (to) {
+            from.debit(to.getBalance());
+        }
+    }
+}
+```
+
+排查命令：`jps` 找到进程号，`jstack <pid>` 查看线程栈中的 `Found one Java-level deadlock` 或互相等待的锁链。修复后用同样的并发压测验证，而不是只看一次运行没卡住。
+
+- 处理：固定全局加锁顺序；缩小临界区，避免持锁做远程调用；用 `tryLock(timeout)` 让等待可退出并回退。发生后先用线程转储确认锁与持有者，再改代码。
+
+#### 只执行一次
+
+```java
+// 进程内：原子状态保证只有一个线程进入初始化
+private static final AtomicBoolean initialized = new AtomicBoolean();
+
+void initOnce() {
+    if (initialized.compareAndSet(false, true)) {
+        doInit();
+    }
+}
+```
+
+- 进程内还可用静态内部类 Holder、枚举单例或 `ConcurrentHashMap.computeIfAbsent`；`computeIfAbsent` 的映射函数里不要做长时间或递归操作。
+- 多实例部署时，进程内方案只能保证“每实例一次”：全局一次必须用数据库唯一约束、幂等记录，或具备正确失效语义的分布式锁；分布式锁还要考虑续租、时钟漂移与 fencing。
+- 验证：并发压测后核对数据库行数或幂等记录，而不是只看日志里“成功”出现一次。
+
+#### 并发更新缓存
+
+- 先明确一致性要求：能否接受短暂旧值？缓存重建失败怎么办？
+- 单飞（single-flight）：同一 key 只让一个线程回源，其他线程等结果，避免缓存失效瞬间全部打到数据库。
+
+```java
+// 单飞示意：生产还要处理超时、异常传播与下游容量
+ConcurrentMap<String, CompletableFuture<User>> inFlight = new ConcurrentHashMap<>();
+
+User load(String id) {
+    CompletableFuture<User> future = inFlight.computeIfAbsent(id,
+        key -> CompletableFuture.supplyAsync(() -> db.load(key), ioPool));
+    try {
+        return future.orTimeout(2, TimeUnit.SECONDS).join();
+    } finally {
+        inFlight.remove(id, future);
+    }
+}
+```
+
+- 不要在分布式锁内做慢 I/O；跨进程要处理旧值回填，“先删缓存再更新库”与“先更新库再删缓存”都有竞态窗口。
+
+#### 限流
+
+```java
+// 令牌桶示意：按时间补充令牌，取不到就拒绝
+final class TokenBucket {
+    private final int capacity;
+    private final long refillPerSecond;
+    private long tokens;
+    private long lastRefillNanos = System.nanoTime();
+
+    synchronized boolean tryAcquire() {
+        long now = System.nanoTime();
+        tokens = Math.min(capacity, tokens
+            + (now - lastRefillNanos) * refillPerSecond / 1_000_000_000L);
+        lastRefillNanos = now;
+        if (tokens == 0) return false;
+        tokens--;
+        return true;
+    }
+}
+```
+
+- 令牌桶允许一定突发，漏桶倾向平滑输出；限流可放在网关、应用或资源访问层。
+- 必须定义超限行为：排队、返回 429、降级还是熔断；阈值结合监控调整，并区分单实例限流与全局限流。
+
+## 四、Spring、Spring Boot 与 AOP
+
+### 1. IoC、DI 与 Bean 生命周期
+
+#### 概念与注入方式
+
+- **IoC（控制反转）**：把对象创建与依赖装配的控制权交给容器；**DI（依赖注入）**是 IoC 的具体做法，容器在创建 Bean 时把依赖传进去。
+- 构造器注入是默认推荐：必需依赖显式、字段可 `final`、便于脱离容器测试。Setter 注入适合可选依赖，字段注入最简洁但隐藏依赖、难以在容器外构造对象。
+
+| 注入方式 | 必需依赖表达 | 可测试性 | 典型问题 |
+| --- | --- | --- | --- |
+| 构造器注入 | 强，缺依赖则无法构造 | 好，直接 `new` 即可 | 依赖过多时要反思职责是否过重 |
+| Setter 注入 | 弱，可缺省 | 较好 | 可能在运行中处于未初始化状态 |
+| 字段注入 | 弱，靠注解 | 差，需反射或容器 | 依赖不可见、无法 `final`、测试场景也需容器 |
+
+```java
+@Service
+public class OrderService {
+    private final PaymentClient payment;
+    private final Clock clock;
+
+    public OrderService(PaymentClient payment, Clock clock) {
+        this.payment = payment;
+        this.clock = clock;
+    }
+}
+```
+
+#### Bean 生命周期
+
+| 阶段 | 触发点 | 常见用途 |
+| --- | --- | --- |
+| 实例化 | 通过构造器创建实例 | — |
+| 属性填充 | 注入依赖 | — |
+| Aware 回调 | `BeanNameAware`、`ApplicationContextAware` 等 | 获取容器能力，谨慎使用 |
+| 初始化前 | `BeanPostProcessor.postProcessBeforeInitialization` | `@PostConstruct` 在此阶段生效 |
+| 初始化 | `InitializingBean.afterPropertiesSet`、`@Bean(initMethod)` | 建连、预热、校验配置 |
+| 初始化后 | `BeanPostProcessor.postProcessAfterInitialization` | **AOP 代理通常在此生成** |
+| 使用 | 容器管理的单例被多处共享 | 注意可变字段的线程安全 |
+| 销毁 | `@PreDestroy`、`DisposableBean.destroy`、`destroyMethod` | 释放连接、停止线程 |
+
+- 单例表示容器中通常只有一个实例，**不代表字段自动线程安全**；服务 Bean 应保持无请求级可变状态。
+- 循环依赖：构造器循环依赖无法解决；属性注入的单例循环依赖在特定条件下通过“提前暴露对象”处理，但依赖版本与配置，属于技巧而非设计。优先拆分职责、引入接口或事件解耦。
+- `ApplicationContext` 在 `BeanFactory` 之上提供事件、资源访问、国际化等应用级能力；自动配置依据 classpath、配置属性和已有 Bean 条件装配，可用条件报告排查某个 Bean 为何生效或未生效。
+
+### 2. AOP 与代理
+
+- AOP 将日志、事务、权限、指标等横切逻辑从业务主体中分离。
+- 术语：切面（aspect）包含横切逻辑；切点（pointcut）选择连接点；通知（advice）定义执行时机；连接点是可拦截的程序执行位置。
+- Spring AOP 基于代理：有接口时常见 JDK 动态代理；类代理常见 CGLIB。具体代理方式取决于配置和 Spring 版本。
+- 代理调用链上执行通知，再调用目标方法。直接 `this.someMethod()` 是对象内部调用，绕过代理，可能导致该方法上的事务或切面未生效。
+- 类代理通常无法代理 `final` 类，`final` 方法也不能被子类覆盖；私有方法通常不是 Spring AOP 可拦截的代理入口。
+- 切面适合统一、横切的技术关注点，不应把核心业务规则藏在不透明的切面中。
+
+```mermaid
+sequenceDiagram
+    participant Caller as 调用方
+    participant Proxy as Spring 代理
+    participant Target as 目标 Bean
+    participant DB as 数据库
+    Caller->>Proxy: 调用 outer()
+    Proxy->>DB: 开启事务
+    Proxy->>Target: 执行 outer()
+    Target->>Target: this.inner()（直接调用，不经过代理）
+    Target->>DB: 执行 SQL
+    alt 方法正常返回
+        Target-->>Proxy: 返回结果
+        Proxy->>DB: 提交事务
+    else 抛出符合回滚规则的异常
+        Target-->>Proxy: 抛出异常
+        Proxy->>DB: 回滚事务
+    end
+    Proxy-->>Caller: 返回结果或异常
+```
+
+> 外部调用 `outer()` 会经过代理；`outer()` 内的 `this.inner()` 不会再次经过代理，因此 `inner()` 上单独声明的事务属性或切面可能不生效。外层事务是否回滚仍取决于异常是否传播以及回滚规则。
+
+```java
+@Aspect
+@Component
+class TimingAspect {
+    @Around("within(com.example.service..*)")
+    Object measure(ProceedingJoinPoint joinPoint) throws Throwable {
+        long start = System.nanoTime();
+        try {
+            return joinPoint.proceed();
+        } finally {
+            long elapsedMs = TimeUnit.NANOSECONDS.toMillis(
+                System.nanoTime() - start
+            );
+            // 实际项目应写入指标系统，避免每次请求都输出高基数标签
+            log.debug("{} took {} ms", joinPoint.getSignature(), elapsedMs);
+        }
+    }
+}
+```
+
+##### 核心术语与切点复用
+
+| 术语 | 含义 |
+| --- | --- |
+| 连接点 JoinPoint | 所有可拦截的点；Spring AOP 只支持方法执行 |
+| 切点 Pointcut | 表达式，筛选要拦截的连接点 |
+| 通知 Advice | 拦截后执行的动作与时机 |
+| 切面 Aspect | 切点 + 通知 |
+| 目标对象 Target / 代理对象 Proxy | 被增强对象 / 调用方实际拿到的代理 |
+| 织入 Weaving | 把切面应用到目标对象的过程 |
+
+`@Pointcut` 标注的空方法只是切点表达式的命名引用：方法体为空，Spring 只读注解表达式、不会调用它，作用是复用与 DRY。
+
+##### Spring Boot 中的启用与依赖
+
+- `@Aspect` 不会自动成为 Bean，必须配合 `@Component`（或其他方式注册为 Spring Bean）。
+- Spring Boot 的 `AopAutoConfiguration` 默认开启 AOP 自动代理，一般不需要在启动类加 `@EnableAspectJAutoProxy`。
+- 显式引入 `spring-boot-starter-aop` 更稳妥：依赖完整（含 spring-aop、aspectjweaver），意图清晰；仅引标准 starter 时也可能因传递依赖而生效，但不应依赖这种偶然。
+- 只有需要修改代理方式时才配置 `spring.aop.proxy-target-class`。
+
+##### AOP 与 Filter、Interceptor 的边界
+
+| 维度 | Filter | Interceptor | AOP |
+| --- | --- | --- | --- |
+| 归属 | Servlet 规范 | Spring MVC | Spring 框架 |
+| 管理方 | Servlet 容器 | Spring 容器 | Spring 容器 |
+| 拦截粒度 | HTTP 请求/响应 | Handler（Controller 方法） | Spring Bean 方法 |
+| 适合场景 | 编码、跨域、XSS 过滤 | 登录态、权限预检 | 日志、事务、限流 |
+
+Spring Boot 同时支持 Filter 与 Interceptor，并不是“有了 AOP 就没有它们”。
+
+```java
+@WebFilter(urlPatterns = "/*")
+public class MyFilter implements Filter {
+    @Override
+    public void doFilter(ServletRequest request, ServletResponse response,
+                         FilterChain chain) throws IOException, ServletException {
+        System.out.println("Filter before");
+        chain.doFilter(request, response);
+    }
+}
+
+public class MyInterceptor implements HandlerInterceptor {
+    @Override
+    public boolean preHandle(HttpServletRequest request,
+                             HttpServletResponse response, Object handler) {
+        return true;
+    }
+}
+
+@Configuration
+public class WebConfig implements WebMvcConfigurer {
+    @Override
+    public void addInterceptors(InterceptorRegistry registry) {
+        registry.addInterceptor(new MyInterceptor())
+                .addPathPatterns("/**")
+                .excludePathPatterns("/login");
+    }
+}
+```
+
+### 3. 声明式事务
+
+- `@Transactional` 通常由事务拦截器在代理边界开启/提交/回滚事务；业务方法必须通过 Spring Bean 代理调用，注解才会被拦截。
+- `REQUIRED`：有事务则加入，没有则新建。`REQUIRES_NEW`：挂起当前事务并新建事务；内部事务提交不代表外层事务必然提交。
+- 隔离级别描述并发事务可观察的数据现象；具体效果也受数据库实现影响。
+- Spring 默认通常对 `RuntimeException` 和 `Error` 回滚，受检异常默认不回滚；可用 `rollbackFor` 明确指定。若捕获异常后不再抛出，事务拦截器通常认为方法正常完成。
+- 常见不生效原因：自调用、对象不是 Spring Bean、方法不可代理、异常被吞、事务管理器不匹配、异步线程切换导致线程绑定事务上下文丢失。
+- 事务范围应短：不要在持锁或事务内做慢速远程调用；涉及消息发送时考虑 Outbox、可靠消息或补偿方案。
+
+```java
+@Service
+class TransferService {
+    private final AccountRepository accounts;
+
+    @Transactional(rollbackFor = Exception.class)
+    public void transfer(long from, long to, BigDecimal amount) {
+        int debited = accounts.debitIfEnough(from, amount);
+        if (debited != 1) {
+            throw new IllegalStateException("余额不足");
+        }
+        accounts.credit(to, amount);
+    }
+}
+```
+
+> 转账示例仍需要数据库约束和并发控制；不能仅凭 Java 层先读余额再写余额来保证正确性。
+
+### 4. Spring Boot 与 Web 请求
+
+- Spring Boot 通过自动配置、Starter 和外部化配置简化应用启动；配置按 Profile 区分环境，密码和 Token 应使用受控密钥管理，而不是提交到仓库。
+- 典型请求流程：Servlet 容器 → Filter → DispatcherServlet → HandlerMapping/Interceptor → Controller → Service → Repository → 响应序列化；异常可由统一异常处理器转换。
+- **Filter** 面向 Servlet 请求/响应，可处理编码、跨域等；**Interceptor** 了解 Spring MVC Handler，可做登录态等检查；**AOP** 拦截 Spring Bean 方法。三者执行边界不同。
+- 参数校验应在入口完成，并在服务层维护业务不变量。统一错误响应不应泄露堆栈、SQL 或敏感数据。
+- REST API 常用 GET 查询、POST 创建、PUT/PATCH 更新、DELETE 删除；幂等性需要结合操作语义实现，不能只依赖 HTTP 方法名称。
+- 日志至少包含请求标识、接口、耗时和错误上下文；避免记录密码、完整 Token、个人敏感信息。
+
+#### 跨域 CORS
+
+Spring Boot 内置 CORS 支持，但**默认不放行任何跨域请求**，需要显式配置。推荐实现 `WebMvcConfigurer`，不要继承 `WebMvcConfigurationSupport`（会关掉大量自动配置）；也可以用 `CorsFilter` 或 `@CrossOrigin` 做局部配置。
+
+```java
+@Configuration
+public class GlobalCorsConfig implements WebMvcConfigurer {
+    @Override
+    public void addCorsMappings(CorsRegistry registry) {
+        registry.addMapping("/**")
+                .allowedOriginPatterns("*")
+                .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
+                .allowedHeaders("*")
+                .allowCredentials(true)
+                .maxAge(3600);
+    }
+}
+```
+
+> CORS 是浏览器的跨域访问控制，不是服务端授权；服务端仍要独立校验身份与资源权限。
+
+## 五、数据库与缓存
+
+> 以下数据库细节以 MySQL InnoDB 为例。锁和隔离行为会受 MySQL 版本、执行计划、索引和事务语句影响。
+
+### 1. SQL、索引与执行计划
+
+- B+ 树的内部节点存导航键、叶子节点存索引记录或主键引用；叶子有序，适合范围扫描，树高通常较低。
+- InnoDB 主键索引是聚簇索引，叶子保存行数据；二级索引叶子保存索引列和主键，回表是根据主键再访问聚簇索引。覆盖索引可减少回表。
+- 联合索引按列顺序组织。`(tenant_id, status, created_at)` 通常适合从 `tenant_id` 开始的过滤/排序，但具体是否使用需看谓词、选择性和执行计划。
+- 常见索引失效或效果差的原因：对索引列做函数/隐式类型转换、前导通配符、联合索引缺失左侧列、低选择性、统计信息或成本估算等。不要只背“出现 OR 就一定失效”。
+- SQL 逻辑处理顺序可记为 `FROM/JOIN → WHERE → GROUP BY → HAVING → SELECT → ORDER BY → LIMIT`；优化器可能重排实际执行。
+- `EXPLAIN` 重点看访问方式、候选索引、估算行数、过滤比例和额外排序/临时表信息；必要时结合实际运行指标和数据库版本支持的分析命令。
+
+```mermaid
+flowchart LR
+    Q[查询条件与所需列] --> I[查找二级索引 B+ 树]
+    I --> L[二级索引叶子<br/>索引列 + 主键]
+    L --> C{查询列是否被索引覆盖?}
+    C -- 是 --> R[直接从索引返回结果]
+    C -- 否 --> P[按主键查聚簇索引 B+ 树]
+    P --> D[聚簇索引叶子<br/>完整行数据]
+    D --> R2[返回结果]
+```
+
+> 图中展示非覆盖查询的“回表”过程。是否覆盖要看查询实际需要的列；索引选择还要结合过滤条件、排序和数据分布。
+
+```sql
+-- 适合按租户、状态筛选并按时间分页的候选索引需结合真实查询验证
+CREATE INDEX idx_order_tenant_status_created
+    ON orders (tenant_id, status, created_at);
+
+EXPLAIN
+SELECT id, created_at, total_amount
+FROM orders
+WHERE tenant_id = 42
+  AND status = 'PAID'
+ORDER BY created_at DESC
+LIMIT 20;
+```
+
+- 索引不是越多越好：它增加磁盘占用和 INSERT/UPDATE/DELETE 成本。先从慢查询和真实访问模式出发，再设计索引。
+- 慢查询优化步骤：确认慢在哪里 → 看执行计划和扫描规模 → 验证索引/SQL/数据分布 → 在可控环境比较指标 → 上线观察回归。
+- 深分页 `LIMIT 100000, 20` 需扫描并跳过大量记录。可用基于稳定排序键的游标翻页；排序必须有确定的 tie-breaker。
+
+```sql
+SELECT id, created_at, total_amount
+FROM orders
+WHERE tenant_id = 42
+  AND (created_at, id) < ('2026-01-01 10:00:00', 98765)
+ORDER BY created_at DESC, id DESC
+LIMIT 20;
+```
+
+#### 数据库优化的分层
+
+1. **SQL 与索引**：`EXPLAIN`、最左前缀、覆盖索引、避免索引失效、深分页改写。
+2. **表结构与设计**：字段类型小而精、尽量 `NOT NULL`、适度反范式、主键选择。
+3. **架构级**：读写分离、分库分表、缓存。
+4. **底层参数与硬件**：连接池、Buffer Pool、磁盘与内存。
+
+常见索引失效场景：索引列使用函数或计算、隐式类型转换、`!=`/`NOT IN`/`IS NULL`、以 `%` 开头的模糊查询、联合索引缺失左侧列、OR 两边未同时建索引。是否失效最终以执行计划为准，不要只背规则。
+
+**WHERE 条件顺序**：现代 CBO 下，纯等值条件的书写顺序通常不影响执行计划；真正关键是联合索引列序、最左前缀和范围条件截断。Oracle 早期 RBO 的“自下而上”规则早已过时；MySQL 8.0.13 的索引跳跃扫描能绕过最左列，但限制多，不应依赖。
+
+**SQL Hint** 不是 Oracle 独有：MySQL 原生支持 `/*+ ... */` 优化器提示，PostgreSQL 可通过 pg_hint_plan 扩展。Hint 是最后手段，不应作为首选方案。
+
+深分页除游标翻页外，还可以用延迟关联先取主键再回表：
+
+```sql
+select t.* from t
+join (select id from t order by id limit 1000000, 10) tmp on t.id = tmp.id;
+```
+
+### 2. 事务、MVCC 与锁
+
+- ACID：原子性、一致性、隔离性、持久性。具体保障由数据库日志、锁、MVCC 等共同实现。
+- 脏读是读取未提交数据；不可重复读是同一行两次读取值不同；幻读是同一范围两次读取的行集合变化。不同数据库和隔离级别的行为有所区别。
+- MVCC 通过行版本和事务可见性信息支持一致性读，减少读写互相阻塞；它不意味着完全没有锁。
+- InnoDB 一致性读通常读快照；`UPDATE`、`DELETE`、`SELECT ... FOR UPDATE` 等是当前读并会涉及锁。范围锁行为与索引和隔离级别相关。
+- 行锁通常锁索引记录；范围条件在某些隔离级别下可能涉及间隙/next-key 锁。缺少合适索引时锁定范围可能扩大，增加冲突。
+- 乐观锁常用 `version` 列：更新时带上旧版本，只有版本未变才更新；悲观锁用锁先保护再修改。选择依据是冲突频率、业务可重试性和一致性要求。
+
+```mermaid
+sequenceDiagram
+    participant T1 as 事务 T1（RR）
+    participant T2 as 事务 T2
+    participant DB as InnoDB
+    T1->>DB: BEGIN
+    T1->>DB: 普通 SELECT，建立一致性读视图
+    DB-->>T1: x = 10
+    T2->>DB: UPDATE x = 20 并提交
+    T1->>DB: 再次普通 SELECT
+    DB-->>T1: x = 10（仍按原读视图读取）
+    T1->>DB: SELECT ... FOR UPDATE
+    DB-->>T1: 当前读，读取最新已提交版本 x = 20
+```
+
+> 这是 InnoDB `REPEATABLE READ` 下的示意：普通一致性读使用事务读视图，`SELECT ... FOR UPDATE` 是当前读。隔离级别、语句类型和并发锁状态都会影响实际结果。
+
+```sql
+UPDATE inventory
+SET quantity = quantity - 1,
+    version = version + 1
+WHERE sku_id = 1001
+  AND quantity > 0
+  AND version = 8;
+```
+
+检查受影响行数为 1 才表示本次扣减成功；为 0 时需区分库存不足或版本冲突。
+
+#### redo log、undo log 与 binlog
+
+WAL 是数据库通用基石，不是 InnoDB 独有：PostgreSQL 有 WAL，Oracle 有 Redo Log，SQL Server 有 Transaction Log。
+
+| 日志 | 层次 | 主要作用 |
+| --- | --- | --- |
+| redo log | InnoDB 存储引擎层 | 崩溃恢复，保障持久性 |
+| undo log | InnoDB 存储引擎层 | 回滚保障原子性，支撑 MVCC |
+| binlog | MySQL Server 层 | 归档与主从复制 |
+
+MyISAM 不支持事务，没有 redo/undo，只有 Server 层 binlog。不要说“binlog = redo log”：前者用于归档/复制，后者用于引擎层崩溃恢复。
+
+### 3. 数据库设计
+
+- 范式有助于减少更新异常和重复数据；反范式可用受控冗余换取读取性能，但必须设计一致性维护机制。
+- 主键优先选择稳定、唯一、不可变且适合索引的值。是否使用 UUID、雪花 ID 或自增 ID 取决于分布式生成、排序、索引局部性和暴露风险。
+- 唯一约束应尽量由数据库保证，应用层“先查再插”存在并发竞态。
+- 逻辑删除要定义唯一性、查询过滤、恢复和清理策略；不要让逻辑删除标志破坏唯一业务约束。
+- 大表变更关注锁表、复制延迟、磁盘和回滚方案；优先采用兼容式变更：先加可空列/兼容代码，再回填，最后收紧约束。
+
+### 4. Redis 与缓存
+
+- 常见结构：String（缓存/计数）、Hash（对象字段）、List（队列场景）、Set（去重/集合操作）、ZSet（排行榜/时间序）、Stream（消息流场景）。选择时同时考虑原子操作和内存成本。
+- **穿透**：查询不存在的数据，缓存与数据库都没有；可做参数校验、短 TTL 空值或布隆过滤器。
+- **击穿**：热点键失效，大量请求同时查库；可用互斥重建、逻辑过期或热点预热。
+- **雪崩**：大量键同时过期或 Redis 故障；可错开 TTL、限流、降级、集群和故障演练。
+
+| 问题 | 触发原因 | 数据是否存在 | 影响范围 | 核心解决思路 |
+| --- | --- | --- | --- | --- |
+| 穿透 | 查不存在的数据 | 缓存和 DB 都不存在 | 单个/多个无效 Key | 布隆过滤器、缓存空值 |
+| 击穿 | 热点 Key 刚好过期 | 存在，但缓存失效 | 单个热点 Key | 互斥重建、逻辑过期 |
+| 雪崩 | 大量 Key 同时过期 / Redis 宕机 | 存在，但缓存整体失效 | 大批量 Key | 随机 TTL、高可用、多级缓存 |
+
+Redis 面试考察体系：
+
+1. 数据类型与应用场景。
+2. 持久化 RDB/AOF/混合。
+3. 高可用：主从、哨兵、Cluster。
+4. 缓存三大问题。
+5. 分布式锁：SETNX、Redisson、看门狗。
+6. 底层结构：SDS、跳表、Dict、IntSet、ListPack。
+7. 性能运维：大 Key/热 Key、淘汰策略、慢查询、Pipeline、Lua。
+
+- **雪崩**：大量键同时过期或 Redis 故障；可错开 TTL、限流、降级、集群和故障演练。
+- Cache-aside 常见流程：读缓存，未命中读库并回填；更新时先提交数据库，再删除缓存。并发下仍可能有短暂不一致，需结合延迟双删、消息重试、版本校验等业务需求选择方案，而不是宣称“删缓存就绝对一致”。
+- 缓存适合可重建、读多写少且允许一定陈旧的数据；余额、库存等关键状态不能仅依赖缓存保证最终正确性。
+- 分布式锁可用 `SET key value NX PX ttl` 获取，释放时必须校验 value 与持有者一致后再删除；单纯 `DEL key` 可能删掉别人的锁。续租、超时、主从切换和 fencing token 等问题需根据一致性要求讨论。
+
+```mermaid
+sequenceDiagram
+    participant Read as 读请求
+    participant Write as 写请求
+    participant Redis
+    participant DB as 数据库
+    Read->>Redis: GET key
+    Redis-->>Read: 缓存未命中
+    Read->>DB: SELECT（读到旧值 v1）
+    DB-->>Read: v1
+    Write->>DB: UPDATE 并提交新值 v2
+    Write->>Redis: DEL key
+    Read->>Redis: SET key = v1
+    Note over Read,Redis: 旧读请求可能在删除后回填旧值，造成短暂不一致
+```
+
+> “先更新数据库、再删除缓存”是常见策略，但并发时序仍可能产生旧值回填。是否需要延迟重删、消息重试或版本校验，应由一致性要求和实测风险决定。
+
+```lua
+-- 仅当锁值仍属于当前持有者时释放
+if redis.call("GET", KEYS[1]) == ARGV[1] then
+    return redis.call("DEL", KEYS[1])
+end
+return 0
+```
+
+- RDB 是某时刻快照，恢复快但可能丢失最近变更；AOF 记录写操作，数据恢复策略和文件体积不同。具体持久化策略需根据可接受的数据丢失窗口和恢复时间选择。
+
+## 六、前端基础与 Vue / React
+
+### 1. JavaScript、TypeScript 与浏览器
+
+- `var` 是函数作用域并存在提升；`let/const` 是块级作用域，有暂时性死区。`const` 限制绑定重新赋值，不会冻结对象属性。
+- 闭包是函数及其词法环境的组合。它用于封装状态，也可能因长期引用造成对象无法释放。
+- 普通函数的 `this` 通常由调用方式决定；箭头函数从外层词法环境捕获 `this`。
+- Promise 表示异步结果；`async/await` 是 Promise 的语法形式。浏览器中同步代码先执行，之后处理微任务，再进入后续任务队列；具体调度要结合宿主环境判断。
+- TypeScript 在编译期检查类型，不会自动在运行时验证外部 JSON。网络输入仍需要运行时校验。
+- 浏览器渲染通常涉及 DOM/CSSOM、布局、绘制和合成；改变几何尺寸更可能触发布局，频繁读写布局属性可能引起抖动。使用批量更新、虚拟列表和合理缓存降低开销。
+- CORS 是浏览器的跨域访问控制机制，不是服务端授权。服务端仍必须校验身份、权限和请求来源相关风险。
+- Cookie 会随请求按规则发送；`localStorage` 不自动随请求发送但可被同源脚本读取。敏感凭证存储要考虑 XSS、CSRF、SameSite、HttpOnly、Secure 等威胁模型。
+
+### 2. Vue
+
+- Vue 2 主要通过 `Object.defineProperty` 拦截属性；Vue 3 主要用 Proxy 追踪对象读写。Vue 2 对新增属性、数组索引等有响应式限制，Vue 3 的代理方式覆盖面更广。
+- `ref` 适合包装基本值或单一引用，脚本中通过 `.value` 读写；模板会自动解包。`reactive` 返回响应式对象，解构时需注意响应性丢失。
+- `computed` 表达基于依赖的派生值并缓存；`watch` 适合执行异步或有副作用的响应逻辑。避免把能用 computed 表达的纯派生状态再维护一份。
+- `v-if` 条件为假时销毁/重建子树；`v-show` 保留 DOM，仅切换显示。频繁切换可考虑 `v-show`，条件很少变化可考虑 `v-if`。
+- 父子组件用 Props 向下、事件向上；跨层共享可用 provide/inject，复杂全局状态可用 Pinia。避免把所有状态都塞进全局 Store。
+- 列表需稳定 `key`，帮助虚拟 DOM 对应节点；不稳定索引 key 在插入/删除时可能导致组件状态错位。
+- Vue Router 守卫适合做导航层权限流程，但后端 API 必须独立校验授权。
+
+```html
+<script setup lang="ts">
+import { computed, ref } from "vue";
+
+const quantity = ref(1);
+const unitPrice = ref(12.5);
+const total = computed(() => quantity.value * unitPrice.value);
+</script>
+
+<template>
+  <button @click="quantity++">数量：{{ quantity }}</button>
+  <p>合计：{{ total }}</p>
+</template>
+```
+
+#### Vue 组件通信
+
+| 场景 | 方式 | API |
+| --- | --- | --- |
+| 父传子 | Props | `defineProps` |
+| 子传父 | 自定义事件 | `defineEmits` |
+| 双向绑定 | v-model | `modelValue` + `update:modelValue` |
+| 祖孙跨级 | 依赖注入 | `provide` / `inject` |
+| 父调子方法 | 模板引用 | `ref` + `defineExpose` |
+| 全局状态 | 状态管理 | Pinia |
+
+```html
+<script setup>
+const props = defineProps({ title: { type: String, required: true } })
+const emit = defineEmits(['updateCount', 'submit'])
+const handleAdd = () => emit('updateCount', 10)
+</script>
+```
+
+```html
+<script setup>
+import { provide, ref, readonly } from 'vue'
+const theme = ref('dark')
+provide('themeKey', { theme: readonly(theme), changeTheme: () => {
+  theme.value = theme.value === 'dark' ? 'light' : 'dark'
+}})
+</script>
+```
+
+```html
+<script setup>
+import { ref } from 'vue'
+const count = ref(0)
+const reset = () => { count.value = 0 }
+defineExpose({ count, reset })
+</script>
+```
+
+多 v-model：`defineProps({ modelValue: String, title: String })` 配合 `defineEmits(['update:modelValue', 'update:title'])`，父组件写 `<Child v-model="name" v-model:title="title" />`。
+
+#### Composition API 进阶
+
+| 对比维度 | ref | reactive |
+| --- | --- | --- |
+| 支持类型 | 所有类型 | 仅对象类型 |
+| 访问方式 | `.value`，模板自动解包 | 直接访问属性 |
+| 解构 | 解构后依然响应式 | 解构丢失响应性，需 `toRefs` |
+| 整体替换 | 可以 | 不能整体替换 |
+
+```html
+<script setup>
+import { ref, reactive, toRefs } from 'vue'
+const count = ref(0)
+const state = reactive({ age: 18, list: [1, 2, 3] })
+const { age } = toRefs(state)
+</script>
+```
+
+| API | 是否有缓存 | 是否立即执行 | 适用场景 |
+| --- | --- | --- | --- |
+| `computed` | 有缓存 | 否 | 派生状态 |
+| `watch` | 无缓存 | 否，除非 `immediate` | 需要旧值、异步请求 |
+| `watchEffect` | 无缓存 | 是 | 自动收集依赖的副作用 |
+
+```javascript
+import { ref, onMounted, onUnmounted } from 'vue'
+
+export function useMouse() {
+  const x = ref(0)
+  const y = ref(0)
+  const update = (e) => { x.value = e.pageX; y.value = e.pageY }
+  onMounted(() => window.addEventListener('mousemove', update))
+  onUnmounted(() => window.removeEventListener('mousemove', update))
+  return { x, y }
+}
+```
+
+### 3. React
+
+- React 组件根据 Props 和 State 描述 UI。更新状态应创建新值，不应直接修改已有 State 对象。
+- Hooks 只能在函数组件或自定义 Hook 顶层按固定顺序调用，不能放进条件分支或循环。
+- `useEffect` 用于与外部系统同步，例如订阅、计时器、网络请求；纯粹根据已有状态计算的值通常不需要 Effect。
+- Effect 的依赖数组决定重新同步时机；漏依赖会使用旧闭包值。清理函数在下一次 Effect 执行前及组件卸载时运行。
+- Strict Mode 开发环境可能额外执行某些生命周期流程以帮助发现副作用问题；不要把开发时重复执行简单归类为生产环境重复请求。
+- `useMemo`、`useCallback` 是性能优化工具，不是正确性保证；应在测量后使用。列表 `key` 应稳定且唯一。
+- Context 适合跨层传递相对稳定的共享值；频繁变化的大状态可考虑拆分 Context 或使用专门状态管理方案。
+
+```tsx
+function SearchBox() {
+  const [query, setQuery] = React.useState("");
+  const [result, setResult] = React.useState<string[]>([]);
+
+  React.useEffect(() => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      const response = await fetch(
+        `/api/search?q=${encodeURIComponent(query)}`,
+        { signal: controller.signal }
+      );
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      setResult(await response.json());
+    }, 250);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query]);
+
+  return (
+    <>
+      <input value={query} onChange={(event) => setQuery(event.target.value)} />
+      <pre>{JSON.stringify(result, null, 2)}</pre>
+    </>
+  );
+}
+```
+
+> 实际组件还应处理 loading、错误状态和卸载竞争；不要在 Effect 中静默吞掉网络错误。
+
+#### React 组件通信
+
+| 场景 | 方式 | API |
+| --- | --- | --- |
+| 父传子 | Props | `props` |
+| 子传父 | 回调函数 | `props.onXxx()` |
+| 兄弟组件 | 状态提升 | 提升到公共父组件 |
+| 跨层级 | Context | `createContext` + `useContext` |
+| 父调子方法 | ref 转发 | `forwardRef` + `useImperativeHandle` |
+| 全局状态 | 状态管理库 | Redux / Zustand / Jotai |
+
+```jsx
+const Child = forwardRef((props, ref) => {
+  const inputRef = useRef(null)
+  useImperativeHandle(ref, () => ({
+    focus: () => inputRef.current.focus(),
+    clear: () => { inputRef.current.value = '' },
+  }))
+  return <input ref={inputRef} />
+})
+```
+
+#### Hooks 深入
+
+- `useState`：`setCount(prev => prev + 1)` 避免旧闭包值。
+- `useEffect` 依赖数组：不写 = 每次渲染后执行；`[]` = 挂载后一次；`[dep]` = 挂载 + dep 变化时执行。清理函数在卸载时和下次 Effect 执行前运行。
+- `useMemo` 缓存值，`useCallback` 缓存函数引用；先测量再优化，不要滥用。
+- `useRef` 访问 DOM 或保存跨渲染可变值，修改 `.current` 不触发重渲染。
+
+```jsx
+useEffect(() => {
+  const timer = setInterval(() => {
+    console.log(count) // 闭包陷阱：依赖为空时永远是初始值
+  }, 1000)
+  return () => clearInterval(timer)
+}, [])
+```
+
+修复闭包陷阱：函数式更新、补全依赖数组、或用 `useRef` 存最新值。
+
+| React | Vue 中最像的 | 关键差异 |
+| --- | --- | --- |
+| `useEffect(fn, [dep])` | `watchEffect` | 依赖手动 vs 自动收集 |
+| `useEffect(fn, [dep])` | `watch(dep, fn)` | 能否拿到旧值 |
+| `useEffect(fn, [])` | `onMounted + onUnmounted` | 合并 vs 分离 |
+| `useEffect(fn)` | `onUpdated` | 每次渲染都跑 |
+
+**Context 不能替代 Redux**：Context 是依赖注入，缺少 selector（value 变化所有消费者重渲染）、变更规范、中间件生态和状态模块化能力。不常变化的跨层级数据用 Context；频繁更新、需要精确订阅和调试用 Redux/Zustand。
+
+```javascript
+import { create } from 'zustand'
+const useStore = create((set) => ({
+  count: 0,
+  increment: () => set((state) => ({ count: state.count + 1 })),
+}))
+```
+
+### 4. 前端工程化
+
+- 包管理器与 lock 文件共同保证依赖解析可复现；升级依赖应查看变更、运行测试并检查安全公告。
+- Vite / Webpack 负责开发服务器、模块处理和生产构建等；理解入口、环境变量、代码分割、资源路径和 source map 的基本影响。
+- ESLint 负责代码规则检查，Prettier 负责格式化，TypeScript 负责静态类型检查；三者职责不同。
+- 统一请求层负责 base URL、超时、认证信息、错误映射和取消请求；不得把所有错误转换成空数组或成功响应。
+- 登录界面隐藏按钮只能改善 UX，不构成权限控制；前端路由和后端 API 都要验证角色/资源权限。
+- 静态资源可利用内容哈希做长期缓存；HTML 入口通常需较短缓存或重新验证，避免用户加载旧版本引用已删除资源。
+
+## 七、CI/CD、容器与部署
+
+### 1. CI/CD
+
+- **CI**：频繁集成变更，并自动执行构建和验证。**持续交付**：系统始终保持可发布，生产发布可能需人工批准。**持续部署**：通过质量门禁的变更自动发布生产。
+- Pipeline 是流水线；Stage 是阶段；Job 是工作单元；Runner 执行任务；Artifact 是可保存、传递和部署的构建产物。
+- 常见流程：检出代码 → 安装锁定依赖 → 格式/静态检查 → 单元与集成测试 → 构建 → 生成镜像 → 安全扫描 → 部署测试环境 → 健康检查 → 审批/生产发布。
+- 构建产物应可追踪到提交版本，环境差异通过配置注入而非重新手工构建。生产密钥使用 CI 密钥库或云端身份，不写进源码、日志和镜像层。
+- 失败应阻断后续发布；缓存依赖提高速度，但缓存键应包含锁文件/运行时版本等，避免污染构建。
+- 发布策略：滚动更新逐步替换实例；蓝绿发布在两套环境间切换；金丝雀先让少量流量使用新版本。均需健康指标、回滚条件和数据库兼容策略。
+
+```mermaid
+flowchart TD
+    A[提交代码] --> B[静态检查与测试]
+    B --> C{质量门禁通过?}
+    C -- 否 --> X[停止流水线并反馈失败]
+    C -- 是 --> D[构建并标记不可变产物]
+    D --> E[部署测试环境]
+    E --> F[冒烟测试与健康检查]
+    F --> G{验证通过?}
+    G -- 否 --> X
+    G -- 是 --> H[生产发布审批]
+    H --> I[灰度 / 滚动发布]
+    I --> J{关键指标正常?}
+    J -- 是 --> K[完成发布]
+    J -- 否 --> L[回滚到上一稳定版本]
+```
+
+> 同一构建产物应从测试环境提升到生产环境，避免不同环境重复构建出不同内容；发布前还需确认数据库变更可兼容新旧版本。
+
+### 2. Docker 与 Kubernetes
+
+- 镜像是不可变模板，容器是运行实例，镜像仓库负责存储和分发镜像。
+- Dockerfile 使用确定的基础镜像、固定依赖版本、非 root 用户并尽量减少层和敏感信息。多阶段构建将编译环境与最终运行环境分离。
+- 容器文件系统默认不应被当作持久数据存储；持久数据使用卷或外部服务。配置通过环境变量或挂载配置注入。
+- 健康检查要区分进程存活和是否已准备好接流量；失败阈值应避免启动抖动导致循环重启。
+- Kubernetes：Pod 是运行载体；Deployment 管理无状态副本和滚动更新；Service 提供稳定服务发现；ConfigMap/Secret 注入配置；Ingress 管理外部 HTTP(S) 路由。
+- Secret 对象不天然等于加密密钥管理，仍需限制 RBAC、加密存储和审计访问。
+
+```dockerfile
+FROM maven:3.9-eclipse-temurin-17 AS build
+WORKDIR /workspace
+COPY pom.xml .
+COPY src ./src
+RUN mvn -B -DskipTests package
+
+FROM eclipse-temurin:17-jre
+WORKDIR /app
+COPY --from=build /workspace/target/app.jar /app/app.jar
+USER 10001
+EXPOSE 8080
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/app.jar"]
+```
+
+> 示例需按项目的 Maven Wrapper、依赖缓存、安全基线和实际产物名称调整；生产构建不应长期跳过测试。
+
+### 3. 可观测性与线上排查
+
+- **日志**回答发生了什么；**指标**回答规模和趋势；**链路追踪**回答一次请求跨服务经过哪里、耗时多少。
+- RED 指标（请求率、错误率、延迟）常用于服务接口；基础设施还关注 CPU、内存、线程池、连接池、队列长度和磁盘。
+- 排查接口变慢：确认影响范围和开始时间 → 看错误率/延迟分位数 → 对照发布和依赖 → 看链路与慢查询 → 缩小根因 → 缓解并验证 → 复盘补测试/告警。
+- 健康探针不得只检查进程存在；就绪探针用于决定能否接流量，存活探针用于判断是否需要重启。探针依赖需避免把短暂下游故障扩大成全量重启。
+- 常见应急措施包括回滚、限流、降级、扩容、熔断和隔离；应先明确影响和副作用。
+
+## 八、全栈通用与系统设计
+
+### 1. 网络、HTTP 与安全
+
+- TCP 提供可靠、有序的字节流；三次握手用于建立连接，四次挥手用于双方独立关闭发送方向。HTTP/1.1、HTTP/2、HTTP/3 的传输特性不同，回答要结合协议版本。
+- HTTPS 是 HTTP over TLS，提供传输加密、完整性和服务端身份验证；不等于应用权限安全。
+- Cookie、Session、JWT 是不同机制。JWT 是可验证的令牌格式，通常自包含声明；签名不等于加密。令牌撤销、过期、密钥轮换和权限变化都要设计。
+- CORS 控制浏览器跨源读取响应；CSRF 利用浏览器自动附带凭据；XSS 是脚本注入。防护应分别结合 SameSite/CSRF Token、输出编码/CSP、服务端授权等措施。
+- SQL 注入应使用参数化查询，不要拼接不可信输入。ORM 不会自动保证所有动态 SQL 都安全。
+- 幂等指同一业务操作重复提交不会产生额外副作用。可用幂等键 + 唯一约束 + 状态记录；要定义键作用域、保存期限及处理中断后的恢复逻辑。
+
+```sql
+CREATE TABLE payment_request (
+    idempotency_key VARCHAR(80) PRIMARY KEY,
+    status VARCHAR(20) NOT NULL,
+    response_json JSON NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+```
+
+> 真正的支付流程还需处理并发请求、外部支付平台回调、超时查询、退款和状态机，不能只靠一张幂等表。
+
+### 2. API 与系统设计
+
+- 先澄清功能、流量、延迟、一致性、数据保留和可用性要求，再画关键流程、数据模型与 API。
+- 单体适合早期快速交付和边界清晰的系统；微服务适合团队/部署边界明确且确有独立扩展需求的场景，也增加网络、运维和数据一致性成本。
+- 缓存降低重复读取成本；消息队列用于异步解耦、削峰和任务缓冲；负载均衡分配流量。它们不能替代容量评估、超时和故障处理。
+- 分布式调用要设置连接/读取超时；重试只适用于可重试错误，并使用退避和抖动；非幂等操作要先有幂等保护。
+- 熔断在依赖持续失败时暂时停止调用；限流限制进入速率；隔离舱限制单个依赖占用的线程/连接。它们的阈值要结合监控调整。
+- 消息至少一次投递可能重复；消费者应幂等。数据库写入和消息发送之间的双写可用 Outbox 等模式提升可靠性；“最终一致”仍需补偿、重试和对账。
+- 分布式 ID 需考虑唯一性、趋势递增、时钟回拨、机器标识冲突和吞吐；定时任务需考虑多实例重复执行、时区和补偿。
+
+**系统设计答题顺序：**
+
+1. 澄清场景、规模和非功能要求。
+2. 画出主要组件与请求/数据流。
+3. 设计核心表、索引、API 和状态机。
+4. 说明缓存、异步、扩展和容量估算。
+5. 讨论一致性、幂等、超时、重试和故障降级。
+6. 说明监控、发布、回滚和安全边界。
+
+### 3. 测试
+
+- 单元测试验证小范围逻辑，尽量快速、隔离；集成测试验证组件边界和真实依赖协作；端到端测试验证关键用户流程但成本较高。
+- Mock 能隔离外部依赖，但过度 Mock 会让测试只验证模拟行为；核心 SQL、事务和序列化应有集成验证。
+- 后端关注边界值、业务规则、权限、事务回滚和并发约束；前端关注交互、错误/加载状态、可访问性和关键流程。
+- 线上 Bug 修复应新增能在旧代码失败、修复后通过的回归测试，并包含相关边界条件。
+
+## 九、AI 与 Agent（岗位相关的加分项）
+
+### 1. 核心概念与风险边界
+
+- Token 是模型处理文本的基本单元，不等同于单词；上下文窗口限制一次请求能容纳的信息量。温度影响采样随机性，不是模型“知识准确率”旋钮。
+- Prompt 用于约束任务和输出格式；生产系统应版本化提示词、记录模型/参数并做回归评估。
+
+### 2. RAG、检索与工具调用
+
+- **RAG**典型流程：授权数据接入 → 清洗与切块 → 生成向量/关键词索引 → 检索 → 重排 → 将相关上下文交给模型 → 给出带来源的回答。RAG 不能保证事实正确，需评估召回、引用和过期数据处理。
+- 向量检索擅长语义相似，关键词检索擅长精确术语；混合检索与重排可结合两者。向量库中的文档必须有权限过滤，避免跨用户/租户泄露。
+- Tool Calling 是模型输出结构化工具调用意图，由应用校验参数、授权、执行工具，再把结果交回模型。模型不能直接获得任意系统权限。
+- Agent 可视为模型与工具之间的受控循环；生产系统需限制最大步数、工具白名单、超时、预算、幂等和人工审批。
+
+### 3. 安全、评估与 Java 集成
+
+- 风险包括幻觉、提示注入、越权工具调用、敏感数据泄露和成本失控。把检索到的文档当作不可信输入；工具侧必须独立鉴权与校验。
+- 评估维度：任务成功率、事实性/引用正确率、拒答质量、延迟、Token 成本、安全测试和线上反馈。
+- Java 集成常涉及模型 API、SSE 流式响应、RAG 检索服务、结构化输出和工具接口。面试重点是业务场景、数据流、失败处理和安全边界，而非只会调用 SDK。
+
+```java
+record ToolRequest(String name, Map<String, Object> arguments) {}
+
+ToolResult execute(ToolRequest request, UserPrincipal user) {
+    if (!Set.of("searchOrders", "getOrderStatus").contains(request.name())) {
+        throw new SecurityException("工具不允许调用");
+    }
+    validateArguments(request);
+    authorize(user, request);
+    return toolRegistry.execute(request);
+}
+```
+
+> 示例强调应用端白名单和授权；不能因为调用来自模型就跳过参数校验或用户权限检查。
+
+## 十、项目面试准备
+
+### 1. 项目介绍结构
+
+用 1～2 分钟讲清楚：
+
+1. **业务**：谁使用、解决什么问题、核心流程是什么。
+2. **架构**：前端、后端、数据库、缓存/消息等组件及边界。
+3. **个人职责**：明确自己设计、实现、排查了什么，避免把团队成果全说成个人贡献。
+4. **难点**：问题现象、约束、分析证据、备选方案、最终决策。
+5. **结果**：用可验证指标描述效果；没有指标就诚实说明验证范围，不编造数字。
+6. **反思**：方案局限、后续改进和取舍。
+
+### 2. 常见追问与准备材料
+
+- 技术选型：为什么选它？备选方案是什么？团队熟悉度、性能、成本和维护性如何权衡？
+- 数据库：核心表结构、索引依据、事务边界、并发更新和数据规模。
+- 接口：参数校验、鉴权、错误码、幂等和兼容性策略。
+- 性能：瓶颈如何测出？基线是什么？压测环境和结果如何？优化是否影响正确性？
+- 稳定性：下游超时、缓存失效、消息重复和实例重启时会发生什么？
+- 发布：CI 阶段、部署策略、健康检查、监控和回滚流程。
+- 个人贡献：能否指出具体代码边界、决策、测试和上线结果。
+
+## 十一、建议复习顺序与自测
+
+### 复习顺序
+
+1. Java 基础、集合、异常、JVM。
+2. Java 8+ 版本特性：先过一览表，再按主题看 Lambda/Stream/虚拟线程等展开；时间充裕再看 2.13 的 Java 22+。
+3. 并发、锁、线程池和异步编排。
+4. Spring IoC、AOP、事务和 Web 请求链路。
+5. SQL、索引、事务、MVCC、Redis。
+6. JavaScript/TypeScript、浏览器基础、Vue 或 React。
+7. HTTP、API、安全、Docker、CI/CD。
+8. 系统设计、测试、可观测性和项目复盘。
+9. AI/RAG/Agent：按目标岗位安排投入，先掌握安全边界和基本架构。
+
+### 每个考点的回答模板
+
+1. **定义**：一句话说明概念。
+2. **原理**：解释关键机制，不堆术语。
+3. **场景**：说明适用问题和前提。
+4. **取舍**：说出成本、限制和替代方案。
+5. **项目**：结合真实实现或排查证据。
+
+### 自测标准
+
+- 能在 1 分钟内讲清主结论，并能回答至少两层“为什么”。
+- 能指出一个常见误区或版本差异。
+- 能写出关键 SQL/代码的最小示例，并解释边界条件。
+- 能将原理映射到项目：如何监控、测试、上线和回滚。
+- 不确定时明确说明适用版本和假设，不用绝对化结论掩盖不确定性。
